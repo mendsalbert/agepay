@@ -1,0 +1,320 @@
+[
+  {
+    "id": "TC001",
+    "title": "Send and Receive Message Successfully",
+    "description": "Verify that a user can send a message and receive an AI response with correct styling and timestamps within the time limit.",
+    "category": "functional",
+    "priority": "High",
+    "steps": [
+      {
+        "type": "action",
+        "description": "Open the chat interface."
+      },
+      {
+        "type": "assertion",
+        "description": "Verify that the welcome message is displayed if no prior conversation exists."
+      },
+      {
+        "type": "action",
+        "description": "Type a message in the input textarea."
+      },
+      {
+        "type": "action",
+        "description": "Press Enter to send the message."
+      },
+      {
+        "type": "assertion",
+        "description": "Verify the user message appears on the right side with correct styling and visible timestamp."
+      },
+      {
+        "type": "assertion",
+        "description": "Verify the input textarea is disabled and shows a loading indicator during AI response processing."
+      },
+      {
+        "type": "assertion",
+        "description": "Verify the AI response is displayed on the left side with correct styling, avatar, and timestamp within 3 seconds average."
+      },
+      {
+        "type": "assertion",
+        "description": "Verify the conversation history updates correctly and auto-scrolls to the latest message."
+      },
+      {
+        "type": "action",
+        "description": "Type a new message and send again."
+      },
+      {
+        "type": "assertion",
+        "description": "Confirm new messages continue to send and receive successfully following the above pattern."
+      }
+    ]
+  },
+  {
+    "id": "TC002",
+    "title": "Handle AI API Failure Gracefully",
+    "description": "Verify that the application displays an informative error message and recovers gracefully when the Google Gemini AI API call fails.",
+    "category": "error handling",
+    "priority": "High",
+    "steps": [
+      {
+        "type": "action",
+        "description": "Open the chat interface."
+      },
+      {
+        "type": "action",
+        "description": "Type a message in the input textarea."
+      },
+      {
+        "type": "action",
+        "description": "Simulate network failure or API error when sending the message."
+      },
+      {
+        "type": "action",
+        "description": "Press Enter to send the message."
+      },
+      {
+        "type": "assertion",
+        "description": "Verify the user message appears immediately on the right with correct styling and timestamp."
+      },
+      {
+        "type": "assertion",
+        "description": "Verify loading indicator appears and input is disabled during the attempt."
+      },
+      {
+        "type": "assertion",
+        "description": "Verify an error notification or user-friendly error message is displayed after the failure."
+      },
+      {
+        "type": "assertion",
+        "description": "Verify the input textarea is re-enabled allowing the user to continue typing and sending messages."
+      }
+    ]
+  },
+  {
+    "id": "TC003",
+    "title": "Conversation History Persistence and Context",
+    "description": "Verify conversation history maintains context throughout the session and messages are consistently displayed with correct order, timestamps, and avatars.",
+    "category": "functional",
+    "priority": "High",
+    "steps": [
+      {
+        "type": "action",
+        "description": "Start a new chat session."
+      },
+      {
+        "type": "action",
+        "description": "Send multiple user messages and receive AI responses."
+      },
+      {
+        "type": "assertion",
+        "description": "Verify all previous messages remain visible and in chronological order."
+      },
+      {
+        "type": "assertion",
+        "description": "Verify messages show correct role styling (user right, AI left), distinct avatars and accurate timestamps."
+      },
+      {
+        "type": "assertion",
+        "description": "Verify the conversation context is sent to the AI API with each message to maintain natural dialogue."
+      },
+      {
+        "type": "action",
+        "description": "Refresh the page or reload the chat component."
+      },
+      {
+        "type": "assertion",
+        "description": "Verify the conversation history is preserved and restored correctly after reload."
+      }
+    ]
+  },
+  {
+    "id": "TC004",
+    "title": "Dark Mode Styling Consistency",
+    "description": "Verify that the UI components and chat interface apply consistent dark mode styling across different pages and components.",
+    "category": "ui",
+    "priority": "Medium",
+    "steps": [
+      {
+        "type": "action",
+        "description": "Enable dark mode on the application."
+      },
+      {
+        "type": "assertion",
+        "description": "Verify chat interface background, message bubbles, text colors, avatars, and buttons reflect dark mode theme."
+      },
+      {
+        "type": "assertion",
+        "description": "Verify loading indicators, error messages, and timestamps adhere to dark mode styling."
+      },
+      {
+        "type": "assertion",
+        "description": "Check that UI components like Button, Textarea, ScrollArea, and Avatar consistently follow dark mode styles."
+      }
+    ]
+  },
+  {
+    "id": "TC005",
+    "title": "Responsive Design Across Devices",
+    "description": "Verify that the chat interface and its components display and function properly on desktop, tablet, and mobile screen sizes.",
+    "category": "ui",
+    "priority": "High",
+    "steps": [
+      {
+        "type": "action",
+        "description": "Open the chat interface on a desktop viewport."
+      },
+      {
+        "type": "assertion",
+        "description": "Verify layout and UI elements render correctly and are usable."
+      },
+      {
+        "type": "action",
+        "description": "Resize the viewport to tablet dimensions."
+      },
+      {
+        "type": "assertion",
+        "description": "Verify the chat interface layout adjusts smoothly without overlap or inaccessibility."
+      },
+      {
+        "type": "action",
+        "description": "Resize viewport to mobile device dimensions."
+      },
+      {
+        "type": "assertion",
+        "description": "Verify input area, message bubbles, buttons, avatars, and scroll area are accessible and functional."
+      }
+    ]
+  },
+  {
+    "id": "TC006",
+    "title": "Keyboard Shortcuts for Message Input",
+    "description": "Verify that pressing Enter sends a message and Shift+Enter inserts a newline in the input textarea.",
+    "category": "functional",
+    "priority": "Medium",
+    "steps": [
+      {
+        "type": "action",
+        "description": "Focus on the message input textarea."
+      },
+      {
+        "type": "action",
+        "description": "Type a multi-line message using Shift+Enter to insert newlines."
+      },
+      {
+        "type": "assertion",
+        "description": "Confirm new lines are inserted correctly without sending the message."
+      },
+      {
+        "type": "action",
+        "description": "Press Enter without Shift to send the message."
+      },
+      {
+        "type": "assertion",
+        "description": "Verify the message is sent and displayed on the right with correct styling and timestamp."
+      }
+    ]
+  },
+  {
+    "id": "TC007",
+    "title": "Auto-scroll to Latest Messages",
+    "description": "Verify that the chat interface automatically scrolls to show the latest message after user or AI messages are appended.",
+    "category": "functional",
+    "priority": "Medium",
+    "steps": [
+      {
+        "type": "action",
+        "description": "Send multiple messages to generate a scrollable conversation."
+      },
+      {
+        "type": "assertion",
+        "description": "Verify after each new message (user or AI) the chat window auto-scrolls to the bottom to show the latest message."
+      },
+      {
+        "type": "action",
+        "description": "Manually scroll up to view previous messages."
+      },
+      {
+        "type": "assertion",
+        "description": "Verify if new messages arrive while user is scrolled up, auto-scroll behavior is consistent (either respects user scroll or scrolls down based on design)."
+      }
+    ]
+  },
+  {
+    "id": "TC008",
+    "title": "Input and Button Disabled State During AI Processing",
+    "description": "Verify that the message input and send button are disabled and loading indicators are visible during AI response generation.",
+    "category": "functional",
+    "priority": "High",
+    "steps": [
+      {
+        "type": "action",
+        "description": "Type and send a user message."
+      },
+      {
+        "type": "assertion",
+        "description": "Verify the input textarea and send button become disabled immediately after sending."
+      },
+      {
+        "type": "assertion",
+        "description": "Verify a loading indicator is displayed to communicate the AI is processing."
+      },
+      {
+        "type": "action",
+        "description": "Wait for the AI response to arrive."
+      },
+      {
+        "type": "assertion",
+        "description": "Verify the input textarea and send button are re-enabled after the AI message is displayed."
+      },
+      {
+        "type": "assertion",
+        "description": "Verify loading indicators are removed."
+      }
+    ]
+  },
+  {
+    "id": "TC009",
+    "title": "Verify Message Timestamps and Avatars Display",
+    "description": "Verify that each displayed message shows a timestamp and an avatar appropriate to the message sender (user or AI).",
+    "category": "ui",
+    "priority": "Medium",
+    "steps": [
+      {
+        "type": "action",
+        "description": "Send a user message and receive an AI response."
+      },
+      {
+        "type": "assertion",
+        "description": "Verify the user message includes a timestamp and user avatar displayed on the right side."
+      },
+      {
+        "type": "assertion",
+        "description": "Verify the AI response includes a timestamp and AI avatar displayed on the left side."
+      }
+    ]
+  },
+  {
+    "id": "TC010",
+    "title": "Security Check for API Integration and Environment Variables",
+    "description": "Verify that the Google Gemini AI API integration is correctly configured and environment variables are secured and not exposed in the client bundle.",
+    "category": "security",
+    "priority": "High",
+    "steps": [
+      {
+        "type": "action",
+        "description": "Review the application source code and build output."
+      },
+      {
+        "type": "assertion",
+        "description": "Verify API keys and secrets are stored in environment variables and not hardcoded."
+      },
+      {
+        "type": "assertion",
+        "description": "Verify no sensitive environment variables are leaked in the client-side code bundle."
+      },
+      {
+        "type": "assertion",
+        "description": "Verify requests to Google Gemini AI API are made securely via server-side or secured backend."
+      }
+    ]
+  }
+]
