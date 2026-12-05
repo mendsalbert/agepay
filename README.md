@@ -20,7 +20,11 @@ npm install
 npm run dev
 ```
 
-Dashboard: [http://localhost:3010](http://localhost:3010)
+Repository: [github.com/mendsalbert/agepay](https://github.com/mendsalbert/agepay)
+
+Dashboard (local): [http://localhost:3010](http://localhost:3010)
+
+Public preview: connect this repo to [Vercel](https://vercel.com/new) (root = monorepo, app = `apps/dashboard`). `vercel.json` is already configured.
 
 Optional MCP registry (separate terminal):
 
