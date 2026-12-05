@@ -1,109 +1,51 @@
-# AI Chatbot with Gemini
+# AgePay
 
-A modern chatbot application built with Next.js, shadcn/ui, and Google Gemini AI. Features a beautiful chat interface with real-time messaging capabilities.
+Agentic finance — give AI agents the ability to transact without unlimited control.
 
-## Features
+This repository started as an agent chat prototype (`chat-bot`, September 2025) and is now the AgePay product: identity, delegated spending, x402 payments, and audit receipts.
 
-- 🤖 Powered by Google Gemini AI
-- 💬 Real-time chat interface
-- 🎨 Beautiful UI with shadcn/ui components
-- 📱 Responsive design
-- 🌙 Dark mode support
-- ⚡ Fast and efficient
+## Monorepo layout
 
-## Getting Started
+| Path | Purpose |
+| --- | --- |
+| `apps/dashboard` | Next.js UI (Kyne8-style) + API routes |
+| `packages/core` | Policy engine, payments, audit receipts, in-memory store |
+| `packages/mcp-server` | Agent registry MCP-style HTTP tools |
+| `adapters/*` | Per-chain integration notes and future SDK wiring |
 
-### Prerequisites
-
-- Node.js 18+
-- A Google Gemini API key
-
-### Installation
-
-1. Clone the repository:
-
-```bash
-git clone <your-repo-url>
-cd testsprite
-```
-
-2. Install dependencies:
+## Quick start
 
 ```bash
 npm install
-```
-
-3. Set up your environment variables:
-   Create a `.env.local` file in the root directory:
-
-```bash
-GEMINI_API_KEY=your_gemini_api_key_here
-```
-
-4. Get your Gemini API key:
-
-   - Visit [Google AI Studio](https://makersuite.google.com/app/apikey)
-   - Create a new API key
-   - Copy the key to your `.env.local` file
-
-5. Run the development server:
-
-```bash
 npm run dev
 ```
 
-6. Open [http://localhost:3000](http://localhost:3000) in your browser
+Dashboard: [http://localhost:3010](http://localhost:3010)
 
-## Usage
+Optional MCP registry (separate terminal):
 
-1. Start a conversation by typing a message in the chat input
-2. Press Enter or click the Send button to send your message
-3. The AI will respond using Google Gemini
-4. Continue the conversation naturally
-
-## Tech Stack
-
-- **Framework**: Next.js 15
-- **UI Components**: shadcn/ui
-- **Styling**: Tailwind CSS
-- **AI**: Google Gemini API
-- **Icons**: Lucide React
-- **TypeScript**: Full type safety
-
-## Project Structure
-
-```
-├── app/
-│   ├── api/chat/          # API route for Gemini integration
-│   ├── globals.css        # Global styles
-│   ├── layout.tsx         # Root layout
-│   └── page.tsx           # Main page
-├── components/
-│   ├── ui/                # shadcn/ui components
-│   ├── chat-interface.tsx # Main chat component
-│   └── chat-message.tsx   # Individual message component
-└── lib/
-    └── utils.ts           # Utility functions
+```bash
+npm run mcp
 ```
 
-## Customization
+Set `AGEPAY_MCP_URL=http://127.0.0.1:3847` if the demo should prefer live MCP responses.
 
-You can customize the chatbot by:
+## Hackathon demo
 
-- Modifying the AI model in `app/api/chat/route.ts`
-- Changing the UI components in `components/`
-- Updating the styling in `app/globals.css`
-- Adding new features like file uploads or voice messages
+1. Open `/demo` and run the full Concordium Trusted Agents flow.
+2. Open `/dashboard` for agents, delegations, payments and receipts.
+3. Publish this repository and link CCDExplorer URLs from real testnet txs when keys are configured.
 
-## Deployment
+## Environment
 
-Deploy on Vercel:
+| Variable | Default |
+| --- | --- |
+| `AGEPAY_RECEIPT_SECRET` | dev placeholder — change in production |
+| `AGEPAY_MCP_URL` | `http://127.0.0.1:3847` |
+| `AGEPAY_MCP_PORT` | `3847` |
 
-1. Push your code to GitHub
-2. Connect your repository to Vercel
-3. Add your `GEMINI_API_KEY` to the environment variables
-4. Deploy!
+## Security model
 
-## License
-
-MIT License
+- AI proposes payments; **policy engine** authorises.
+- Delegations: per-tx cap, daily cap, recipient allowlist, category, expiry, revocation.
+- Signed audit receipts (HMAC-SHA256) for verifiable evidence.

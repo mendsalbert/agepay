@@ -1,0 +1,16 @@
+{
+  "name": "@agepay/mcp-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "npx --yes tsx src/server.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@agepay/core": "0.1.0"
+  },
+  "devDependencies": {
+    "typescript": "^5"
+  }
+}
