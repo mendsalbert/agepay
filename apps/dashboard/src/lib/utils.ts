@@ -48,6 +48,10 @@ export function formatCcd(amount: number) {
   return `${formatted} CCD`;
 }
 
+export function concordiumTxUrl(txHash: string) {
+  return `https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=${encodeURIComponent(txHash)}`;
+}
+
 export function shortAddress(address: string) {
   if (address.length <= 16) return address;
   return `${address.slice(0, 8)}…${address.slice(-4)}`;

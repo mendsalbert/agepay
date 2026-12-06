@@ -21,6 +21,7 @@ import {
 export type { AccountTransactionSignature };
 import { ConcordiumGRPCNodeClient } from "@concordium/web-sdk/nodejs";
 import { memoMatches } from "../payments/money";
+import { concordiumExplorerTxUrl } from "./explorer";
 
 export type ChainNetwork = "testnet" | "mainnet";
 
@@ -41,8 +42,7 @@ export function concordiumNetwork(): ChainNetwork {
 }
 
 export function explorerUrlForHash(txHash: string, network: ChainNetwork = concordiumNetwork()): string {
-  const host = network === "mainnet" ? "https://ccdscan.io" : "https://testnet.ccdscan.io";
-  return `${host}/transactions/${txHash}`;
+  return concordiumExplorerTxUrl(txHash, network);
 }
 
 export function getNodeClient(): ConcordiumGRPCNodeClient {

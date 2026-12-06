@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { concordiumExplorerTxUrl } from "../concordium/explorer";
 import type { ChainAdapter, ChainBroadcastStatus, PaymentIntent, PaymentRecord } from "../types";
 
 export type SettlementResult = {
@@ -34,7 +35,7 @@ export async function settlePayment(
 }
 
 export function explorerUrlFor(txHash: string): string {
-  return `https://testnet.ccdscan.io/transactions/${encodeURIComponent(txHash)}`;
+  return concordiumExplorerTxUrl(txHash);
 }
 
 export function createPaymentRecord(

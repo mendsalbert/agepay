@@ -78,4 +78,4 @@ The pre-mint card has no token id. After the indexer shows the new token, the ca
 
 ## Explorer
 
-Testnet hashes link to `https://testnet.ccdscan.io/transactions/<hash>`. Mainnet links are selected only when `CONCORDIUM_NETWORK=mainnet`. This repository is not mainnet-ready.
+Testnet hashes link to `https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=<hash>`. CCDScan has no `/transactions/<hash>` page. Mainnet links are selected only when `CONCORDIUM_NETWORK=mainnet`. This repository is not mainnet-ready.

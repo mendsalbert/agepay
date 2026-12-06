@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { concordiumExplorerTxUrl } from "../concordium/explorer";
 import type { AuditReceipt, ChainAdapter, PaymentRecord, SpendingPermission } from "../types";
 
 export function buildReceiptPayload(
@@ -60,7 +61,7 @@ export function verifyReceipt(receipt: AuditReceipt, secret: string): boolean {
 
 export function defaultExplorerUrl(adapter: ChainAdapter, txHash: string): string | undefined {
   if (adapter === "concordium") {
-    return `https://testnet.ccdscan.io/transactions/${txHash}`;
+    return concordiumExplorerTxUrl(txHash);
   }
   if (adapter === "celo") {
     return `https://celoscan.io/tx/${txHash}`;

@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ConsolePage, PageHeader, Panel, StatusBadge } from "@/components/console/ui";
 import { useLiveWorkspace, type LiveAgent } from "@/lib/live/use-workspace";
-import { shortAddress } from "@/lib/utils";
+import { concordiumTxUrl, shortAddress } from "@/lib/utils";
 
 type ContractPayload = {
   contractIndex: number;
@@ -87,7 +87,7 @@ export function AgentDetailPage({ id }: { id: string }) {
         body: JSON.stringify({ txHash, sender: account }),
       });
       const result = await confirmed.json();
-      const explorer = `https://testnet.ccdscan.io/transactions/${txHash}`;
+      const explorer = concordiumTxUrl(txHash);
       if (!confirmed.ok && confirmed.status !== 202) {
         throw new Error(`${result.check?.detail ?? result.error ?? "The registry transaction is not finalised."} ${explorer}`);
       }
@@ -128,7 +128,7 @@ export function AgentDetailPage({ id }: { id: string }) {
         body: JSON.stringify({ sender: account, txHash }),
       });
       const result = await confirmed.json();
-      const explorer = `https://testnet.ccdscan.io/transactions/${txHash}`;
+      const explorer = concordiumTxUrl(txHash);
       if (!confirmed.ok && confirmed.status !== 202) {
         throw new Error(`${result.check?.detail ?? result.error ?? "The update did not finalise."} ${explorer}`);
       }
@@ -234,7 +234,7 @@ export function AgentDetailPage({ id }: { id: string }) {
           <Button type="button" variant="secondary" disabled={busy} onClick={() => void checkBadge()}>Check badge</Button>
           {agent.cardUri ? <a className="self-center text-[14px] text-muted underline" href={agent.cardUri} target="_blank" rel="noreferrer">Agent Card</a> : null}
           {agent.registrationTxHash ? (
-            <a className="self-center text-[14px] text-muted underline" href={`https://testnet.ccdscan.io/transactions/${agent.registrationTxHash}`} target="_blank" rel="noreferrer">Explorer</a>
+            <a className="self-center text-[14px] text-muted underline" href={concordiumTxUrl(agent.registrationTxHash)} target="_blank" rel="noreferrer">Explorer</a>
           ) : null}
         </div>
         {note ? <p className="break-all px-5 pb-4 text-[14px] text-muted">{note}</p> : null}
