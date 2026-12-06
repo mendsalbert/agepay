@@ -26,6 +26,8 @@ export type AgentRecord = {
   registrationTxHash?: string;
   registrationContractIndex?: number;
   registrationReceiveName?: string;
+  /** CIS-8004 token id reported by the registry indexer for this agent's card URI. */
+  registryTokenId?: number;
   /** Names the instruction parser may use to identify this agent. */
   aliases?: string[];
   /** Set only after Concordium `check_badge` returns `badge_valid: true`. */

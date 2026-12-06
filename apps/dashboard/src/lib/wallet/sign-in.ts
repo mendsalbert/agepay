@@ -24,15 +24,36 @@ export async function signInWithConcordium(onStatus: (message: string) => void) 
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ address: connected }),
   });
-  const challenge = await challengeResponse.json();
+  const challenge = await readJson(challengeResponse);
   if (!challengeResponse.ok) throw new Error(challenge.error ?? "Could not start sign-in.");
+  if (!challenge.challengeId || !challenge.message) throw new Error("Sign-in challenge was incomplete.");
   const signature = await provider.signMessage(AccountAddress.fromBase58(connected), challenge.message);
   const verifyResponse = await fetch("/api/auth/verify", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ challengeId: challenge.challengeId, address: connected, signature }),
   });
-  const verified = await verifyResponse.json();
+  const verified = await readJson(verifyResponse);
   if (!verifyResponse.ok) throw new Error(verified.error ?? "The account signature was rejected.");
   return connected;
+}
+
+async function readJson(response: Response): Promise<Record<string, string | undefined>> {
+  const text = await response.text();
+  if (!text) {
+    throw new Error(
+      response.ok
+        ? "The sign-in server returned an empty response."
+        : `Sign-in failed with HTTP ${response.status}.`,
+    );
+  }
+  try {
+    return JSON.parse(text) as Record<string, string | undefined>;
+  } catch {
+    throw new Error(
+      response.ok
+        ? "The sign-in server returned a non-JSON response."
+        : `Sign-in failed with HTTP ${response.status}.`,
+    );
+  }
 }

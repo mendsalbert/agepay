@@ -181,10 +181,16 @@ export type RegisterPayload = {
   metadataHashHex: string;
 };
 
-let schemaCache: string | undefined;
+const schemaCache = new Map<string, string>();
 
 export async function registerParameterSchema(moduleRef: string): Promise<string | undefined> {
-  if (schemaCache) return schemaCache;
+  return registryParameterSchema(moduleRef, "register");
+}
+
+export async function registryParameterSchema(moduleRef: string, entrypoint: string): Promise<string | undefined> {
+  const cacheKey = `${moduleRef}:${entrypoint}`;
+  const cached = schemaCache.get(cacheKey);
+  if (cached) return cached;
   const {
     ContractName,
     EntrypointName,
@@ -199,11 +205,12 @@ export async function registerParameterSchema(moduleRef: string): Promise<string
   const parameterSchema = getUpdateContractParameterSchema(
     embedded.buffer,
     ContractName.fromString("CIS-8004"),
-    EntrypointName.fromString("register"),
+    EntrypointName.fromString(entrypoint),
     version,
   );
-  schemaCache = Buffer.from(parameterSchema).toString("base64");
-  return schemaCache;
+  const encoded = Buffer.from(parameterSchema).toString("base64");
+  schemaCache.set(cacheKey, encoded);
+  return encoded;
 }
 
 function mapAgent(agent: IndexerAgent): IndexedAgent {

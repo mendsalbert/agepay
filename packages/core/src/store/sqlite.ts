@@ -1,5 +1,4 @@
-import { createRequire } from "node:module";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { AuthChallenge, AuthSession } from "./memory";
 import type {
@@ -35,8 +34,6 @@ const TABLES = [
   "idempotency",
 ] as const;
 
-const require = createRequire(import.meta.url);
-
 type SqlStatement = {
   run(...params: Array<string | number | null>): { changes: number };
   all(...params: Array<string | number | null>): Array<Record<string, unknown>>;
@@ -48,6 +45,7 @@ type SqlDatabase = {
 };
 
 let database: SqlDatabase | undefined;
+let sqliteUnavailable = false;
 
 function databasePath() {
   if (process.env.AGEPAY_DATABASE) return process.env.AGEPAY_DATABASE;
@@ -59,11 +57,24 @@ function jsonPath() {
   return `${process.cwd()}/.data/agepay.json`;
 }
 
-function db() {
+type SqliteModule = { DatabaseSync: new (path: string) => SqlDatabase };
+
+function loadSqliteModule(): SqliteModule | undefined {
+  // Turbopack cannot resolve require("node:sqlite"); getBuiltinModule bypasses the bundler.
+  const loader = (process as { getBuiltinModule?: (id: string) => unknown }).getBuiltinModule;
+  return loader?.("node:sqlite") as SqliteModule | undefined;
+}
+
+function db(): SqlDatabase | undefined {
   if (database) return database;
+  if (sqliteUnavailable) return undefined;
+  const sqlite = loadSqliteModule();
+  if (!sqlite?.DatabaseSync) {
+    sqliteUnavailable = true;
+    return undefined;
+  }
   const file = databasePath();
   mkdirSync(dirname(file), { recursive: true });
-  const sqlite = require("node:sqlite") as { DatabaseSync: new (path: string) => SqlDatabase };
   database = new sqlite.DatabaseSync(file);
   database.exec(`
     CREATE TABLE IF NOT EXISTS humans (id TEXT PRIMARY KEY, body TEXT NOT NULL);
@@ -79,17 +90,20 @@ function db() {
   return database;
 }
 
-function rows(table: string): Array<Record<string, unknown>> {
-  return db().prepare(`SELECT * FROM ${table}`).all();
+function rows(connection: SqlDatabase, table: string): Array<Record<string, unknown>> {
+  return connection.prepare(`SELECT * FROM ${table}`).all();
 }
 
 export function sqliteHasWorkspace(): boolean {
-  const count = db().prepare("SELECT COUNT(*) AS count FROM agents").all()[0];
+  const connection = db();
+  if (!connection) return false;
+  const count = connection.prepare("SELECT COUNT(*) AS count FROM agents").all()[0];
   return Number(count?.count ?? 0) > 0;
 }
 
 export function loadWorkspace(): WorkspaceSnapshot | undefined {
   const connection = db();
+  if (!connection) return importJson();
   if (!sqliteHasWorkspace()) {
     const imported = importJson();
     if (!imported) return undefined;
@@ -101,20 +115,24 @@ export function loadWorkspace(): WorkspaceSnapshot | undefined {
     .all()
     .map((row) => [String(row.key), String(row.payment_id)] as [string, string]);
   return {
-    humans: bodies("humans"),
-    agents: bodies("agents"),
-    permissions: bodies("permissions"),
-    payments: bodies("payments"),
-    receipts: bodies("receipts"),
-    events: bodies("events"),
-    challenges: bodies("challenges"),
-    sessions: rows("sessions").map((row) => JSON.parse(String(row.body)) as AuthSession),
+    humans: bodies(connection, "humans"),
+    agents: bodies(connection, "agents"),
+    permissions: bodies(connection, "permissions"),
+    payments: bodies(connection, "payments"),
+    receipts: bodies(connection, "receipts"),
+    events: bodies(connection, "events"),
+    challenges: bodies(connection, "challenges"),
+    sessions: rows(connection, "sessions").map((row) => JSON.parse(String(row.body)) as AuthSession),
     idempotency,
   };
 }
 
 export function saveWorkspace(snapshot: WorkspaceSnapshot) {
   const connection = db();
+  if (!connection) {
+    saveJson(snapshot);
+    return;
+  }
   connection.exec("BEGIN");
   try {
     for (const table of TABLES) {
@@ -122,13 +140,13 @@ export function saveWorkspace(snapshot: WorkspaceSnapshot) {
       else if (table === "sessions") connection.prepare("DELETE FROM sessions").run();
       else connection.prepare(`DELETE FROM ${table}`).run();
     }
-    insert("humans", snapshot.humans);
-    insert("agents", snapshot.agents);
-    insert("permissions", snapshot.permissions);
-    insert("payments", snapshot.payments);
-    insert("receipts", snapshot.receipts);
-    insert("events", snapshot.events);
-    insert("challenges", snapshot.challenges);
+    insert(connection, "humans", snapshot.humans);
+    insert(connection, "agents", snapshot.agents);
+    insert(connection, "permissions", snapshot.permissions);
+    insert(connection, "payments", snapshot.payments);
+    insert(connection, "receipts", snapshot.receipts);
+    insert(connection, "events", snapshot.events);
+    insert(connection, "challenges", snapshot.challenges);
     const sessionInsert = connection.prepare("INSERT INTO sessions (token, body) VALUES (?, ?)");
     for (const session of snapshot.sessions) {
       sessionInsert.run(session.token, JSON.stringify(session));
@@ -144,13 +162,13 @@ export function saveWorkspace(snapshot: WorkspaceSnapshot) {
   }
 }
 
-function insert(table: string, items: Array<{ id: string }>) {
-  const statement = db().prepare(`INSERT INTO ${table} (id, body) VALUES (?, ?)`);
+function insert(connection: SqlDatabase, table: string, items: Array<{ id: string }>) {
+  const statement = connection.prepare(`INSERT INTO ${table} (id, body) VALUES (?, ?)`);
   for (const item of items) statement.run(item.id, JSON.stringify(item));
 }
 
-function bodies<T>(table: string): T[] {
-  return rows(table).map((row) => JSON.parse(String(row.body)) as T);
+function bodies<T>(connection: SqlDatabase, table: string): T[] {
+  return rows(connection, table).map((row) => JSON.parse(String(row.body)) as T);
 }
 
 function importJson(): WorkspaceSnapshot | undefined {
@@ -169,4 +187,10 @@ function importJson(): WorkspaceSnapshot | undefined {
     challenges: snapshot.challenges ?? [],
     sessions: snapshot.sessions ?? [],
   };
+}
+
+function saveJson(snapshot: WorkspaceSnapshot) {
+  const file = jsonPath();
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, JSON.stringify(snapshot));
 }

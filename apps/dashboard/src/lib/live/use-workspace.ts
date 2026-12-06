@@ -17,6 +17,7 @@ export type LiveAgent = {
   cardHash?: string;
   cardUri?: string;
   registrationTxHash?: string;
+  registryTokenId?: number;
   capabilities?: string[];
   ownerHumanId?: string;
 };

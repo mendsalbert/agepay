@@ -12,6 +12,8 @@ type Overview = {
     verifiedByConcordium: boolean;
     verificationSource: string;
     registryRef?: string;
+    registryTokenId?: number;
+    registrationTxHash?: string;
   }>;
   permissions: Array<{
     id: string;
@@ -71,8 +73,23 @@ export function OperatePage() {
     if (data?.walletAddress) setRecipient((current) => current || data.walletAddress || "");
   }, []);
 
+  const loadBalance = useCallback(async (address: string) => {
+    const balanceResponse = await fetch(`/api/chain/account?address=${encodeURIComponent(address)}`);
+    const balanceJson = await balanceResponse.json().catch(() => ({}));
+    if (balanceJson.ok) setBalance(`${formatMicro(balanceJson.account.microCcd)} CCD`);
+  }, []);
+
   useEffect(() => {
     void reload();
+    void fetch("/api/auth/session")
+      .then((response) => response.json())
+      .then((json) => {
+        if (json.ok && json.address) {
+          setAccount(json.address);
+          void loadBalance(json.address);
+        }
+      })
+      .catch(() => undefined);
     void fetch("/api/chain/status")
       .then((response) => response.json())
       .then((json) => {
@@ -83,7 +100,9 @@ export function OperatePage() {
         }
       })
       .catch(() => setConsensus("Node unreachable"));
-  }, [reload]);
+  }, [reload, loadBalance]);
+
+  const payerId = pickPayer(overview);
 
   async function connectWallet() {
     setError("");
@@ -91,11 +110,7 @@ export function OperatePage() {
     try {
       const connected = await signInWithConcordium(setWalletStatus);
       setAccount(connected);
-      const balanceResponse = await fetch(`/api/chain/account?address=${encodeURIComponent(connected)}`);
-      const balanceJson = await balanceResponse.json();
-      if (balanceJson.ok) {
-        setBalance(`${formatMicro(balanceJson.account.microCcd)} CCD`);
-      }
+      await loadBalance(connected);
       await reload();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Wallet connection failed");
@@ -138,7 +153,7 @@ export function OperatePage() {
       const response = await fetch("/api/agents/instruct", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ agentId: "agent_research", instruction }),
+        body: JSON.stringify({ agentId: payerId, instruction }),
       });
       const json = (await response.json()) as InstructResult;
       setResult(json);
@@ -211,7 +226,7 @@ export function OperatePage() {
   }
 
   async function revoke() {
-    const permission = overview?.permissions.find((item) => item.agentId === "agent_research" && !item.revoked);
+    const permission = overview?.permissions.find((item) => item.agentId === payerId && !item.revoked);
     if (!permission) return;
     await fetch(`/api/permissions/${permission.id}/revoke`, { method: "POST" });
     await reload();
@@ -231,9 +246,9 @@ export function OperatePage() {
     await reload();
   }
 
-  const payer = overview?.agents.find((agent) => agent.id === "agent_research");
+  const payer = overview?.agents.find((agent) => agent.id === payerId);
   const payee = overview?.agents.find((agent) => agent.id === "agent_data");
-  const permission = overview?.permissions.find((item) => item.agentId === "agent_research" && !item.revoked);
+  const permission = overview?.permissions.find((item) => item.agentId === payerId && !item.revoked);
   const payment = result?.payment;
 
   return (
@@ -268,12 +283,14 @@ export function OperatePage() {
           display a Verified by Concordium badge.
         </p>
         <div className="flex flex-wrap gap-2">
-          <Button type="button" size="sm" variant="secondary" disabled={!account} onClick={() => void useAccount("agent_research")}>
+          <Button type="button" size="sm" variant="secondary" disabled={!account} onClick={() => void useAccount(payerId)}>
             Use this account for the research agent
           </Button>
         </div>
         <p className="text-[13px] text-muted">
-          Research agent wallet: {payer?.walletAddress ?? "not set"} · Badge: {payer?.verifiedByConcordium ? "valid" : "not verified"}
+          Paying agent: {payer?.name ?? payerId}
+          {payer?.registryTokenId != null ? ` (token #${payer.registryTokenId})` : ""} · Wallet: {payer?.walletAddress ?? "not set"} · Badge:{" "}
+          {payer?.verifiedByConcordium ? "valid" : "not verified"}
         </p>
       </section>
 
@@ -389,6 +406,15 @@ export function OperatePage() {
       </section>
     </div>
   );
+}
+
+function pickPayer(overview: Overview | null): string {
+  if (!overview) return "agent_research";
+  const active = new Set(overview.permissions.filter((item) => !item.revoked).map((item) => item.agentId));
+  const candidates = overview.agents.filter((agent) => active.has(agent.id) && agent.id !== "agent_data");
+  const onChain = candidates.find((agent) => agent.verifiedByConcordium)
+    ?? candidates.find((agent) => agent.registryTokenId != null || agent.registrationTxHash);
+  return (onChain ?? candidates[0])?.id ?? "agent_research";
 }
 
 function ccdMicro(amount: number): bigint {

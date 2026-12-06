@@ -10,11 +10,16 @@ export async function POST(req: Request) {
   if (!body?.address || !ACCOUNT.test(body.address)) {
     return NextResponse.json({ ok: false, error: "A Concordium account address is required." }, { status: 400 });
   }
-  const challenge = beginSignIn(body.address);
-  return NextResponse.json({
-    ok: true,
-    challengeId: challenge.id,
-    message: challenge.message,
-    expiresAt: challenge.expiresAt,
-  });
+  try {
+    const challenge = beginSignIn(body.address);
+    return NextResponse.json({
+      ok: true,
+      challengeId: challenge.id,
+      message: challenge.message,
+      expiresAt: challenge.expiresAt,
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Could not start sign-in.";
+    return NextResponse.json({ ok: false, error: message }, { status: 500 });
+  }
 }

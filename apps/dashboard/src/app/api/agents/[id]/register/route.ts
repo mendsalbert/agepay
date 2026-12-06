@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { prepareAgentRegistration } from "@/lib/agepay-server";
+import { prepareAgentRegistration, publicOrigin } from "@/lib/agepay-server";
 import { rejectOperator } from "@/lib/operator";
 
 export const runtime = "nodejs";
@@ -14,7 +14,7 @@ export async function POST(req: Request, context: { params: Promise<{ id: string
   if (!body?.sender || !ACCOUNT.test(body.sender)) {
     return NextResponse.json({ ok: false, error: "The owner's Concordium account must sign registration." }, { status: 400 });
   }
-  const origin = process.env.AGEPAY_PUBLIC_ORIGIN ?? new URL(req.url).origin;
+  const origin = await publicOrigin(new URL(req.url).origin);
   try {
     const payload = await prepareAgentRegistration(id, origin, body.sender);
     if (!payload) return NextResponse.json({ ok: false, error: "Agent not found" }, { status: 404 });

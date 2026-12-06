@@ -17,6 +17,7 @@ import {
   readConsensus,
   readSession,
   registerParameterSchema,
+  registryParameterSchema,
   revokePermission,
   revokeSession,
   runFinancialInstruction,
@@ -310,18 +311,7 @@ export async function confirmAgentRegistration(agentId: string, txHash: string, 
   agent.registrationTxHash = txHash;
   agent.status = "registered";
   agent.updatedAt = new Date().toISOString();
-  const indexed = await listIndexedAgents({ network: "testnet", owner: sender, limit: 50 }).catch(() => []);
-  const match = indexed.find((item) => item.agentUri === agent.cardUri);
-  if (match) {
-    const token = await callRegistryTool("token_address", {
-      network: "testnet",
-      contract_index: agent.registrationContractIndex,
-      subindex: 0,
-      token_id: String(match.tokenId),
-    }).catch(() => undefined);
-    const tokenAddress = typeof token?.token_address === "string" ? token.token_address : undefined;
-    if (tokenAddress) agent.registryRef = tokenAddress;
-  }
+  await linkRegistryToken(agent, sender);
   store.agents.set(agent.id, agent);
   store.recordEvent({
     type: "agent.registered",
@@ -330,6 +320,172 @@ export async function confirmAgentRegistration(agentId: string, txHash: string, 
   });
   store.persist();
   return { agent, check };
+}
+
+const REGISTRY_CONTRACT_INDEX = 12802;
+
+async function linkRegistryToken(agent: AgentRecord, owner: string) {
+  const indexed = await listIndexedAgents({ network: "testnet", owner, limit: 100 }).catch(() => []);
+  const suffix = `/api/agents/${agent.id}/card`;
+  const match = indexed
+    .filter((item) => item.agentUri === agent.cardUri || item.agentUri?.endsWith(suffix))
+    .sort((a, b) => b.tokenId - a.tokenId)[0];
+  if (!match) return false;
+  agent.registryTokenId = match.tokenId;
+  if (agent.status === "pending") agent.status = "registered";
+  const token = await callRegistryTool("token_address", {
+    contract_index: agent.registrationContractIndex ?? REGISTRY_CONTRACT_INDEX,
+    contract_subindex: 0,
+    token_id: match.tokenId,
+  }).catch(() => undefined);
+  if (typeof token?.token_address === "string") agent.registryRef = token.token_address;
+  return true;
+}
+
+function ownerAccount(agent: AgentRecord): string | undefined {
+  const store = getStore();
+  const owner = agent.ownerHumanId ? store.humans.get(agent.ownerHumanId) : undefined;
+  return owner?.concordiumAccount ?? [...store.humans.values()].find((human) => human.concordiumAccount)?.concordiumAccount;
+}
+
+export async function syncAgentRegistry(agentId: string) {
+  const store = getStore();
+  const agent = store.agents.get(agentId);
+  if (!agent) return undefined;
+  const owner = ownerAccount(agent);
+  if (!owner) return { agent, linked: false };
+  const linked = await linkRegistryToken(agent, owner);
+  if (linked) {
+    agent.updatedAt = new Date().toISOString();
+    store.agents.set(agent.id, agent);
+    store.persist();
+  }
+  return { agent, linked };
+}
+
+/**
+ * Card URLs on-chain must be reachable by the registry. Prefer an explicit origin,
+ * then a running ngrok tunnel, then the request origin.
+ */
+export async function publicOrigin(requestOrigin: string): Promise<string> {
+  if (process.env.AGEPAY_PUBLIC_ORIGIN) return process.env.AGEPAY_PUBLIC_ORIGIN.replace(/\/$/, "");
+  try {
+    const response = await fetch("http://127.0.0.1:4040/api/tunnels", { signal: AbortSignal.timeout(800) });
+    const json = (await response.json()) as { tunnels?: Array<{ public_url?: string }> };
+    const url = json.tunnels?.map((tunnel) => tunnel.public_url).find((value) => value?.startsWith("https://"));
+    if (url) return url.replace(/\/$/, "");
+  } catch {
+    /* no local tunnel */
+  }
+  return requestOrigin.replace(/\/$/, "");
+}
+
+export function isPublicOrigin(origin: string) {
+  try {
+    const host = new URL(origin).hostname;
+    return !["localhost", "127.0.0.1", "0.0.0.0", "::1"].includes(host) && !host.endsWith(".local");
+  } catch {
+    return false;
+  }
+}
+
+export async function prepareCardPublish(agentId: string, origin: string, sender: string) {
+  const store = getStore();
+  const agent = store.agents.get(agentId);
+  if (!agent) return undefined;
+  if (!isPublicOrigin(origin)) {
+    throw new Error("No public URL is available. Start a tunnel (ngrok http 3010) or set AGEPAY_PUBLIC_ORIGIN.");
+  }
+  if (agent.registryTokenId == null) await linkRegistryToken(agent, sender);
+  if (agent.registryTokenId == null) {
+    throw new Error("The registry indexer has no token for this agent yet. Sign registration first, or wait for the indexer.");
+  }
+  const agentUri = `${origin}/api/agents/${agent.id}/card`;
+  const card = await callRegistryTool("build_agent_card", {
+    name: agent.name,
+    description: agent.description,
+    agent_uri: agentUri,
+    owner_account: sender,
+    agent_wallet: agent.walletAddress ?? sender,
+    token_id: agent.registryTokenId,
+    network: "testnet",
+    version: "1.0.0",
+    skills: (agent.capabilities?.length ? agent.capabilities : ["payments"]).map((skill) => ({
+      id: skill,
+      name: skill,
+      description: agent.purpose || agent.description,
+    })),
+    provider: { organization: "AgePay", url: origin },
+  });
+  const cardJson = card.agent_card_json;
+  const metadataHash = card.metadata_hash_hex;
+  if (typeof cardJson !== "string" || typeof metadataHash !== "string") {
+    throw new Error("Concordium did not return an Agent Card and content hash.");
+  }
+  if (createHash("sha256").update(cardJson).digest("hex") !== metadataHash.toLowerCase()) {
+    throw new Error("Refusing to host an Agent Card whose bytes do not match the registry hash.");
+  }
+  const built = await callRegistryTool("build_set_agent_uri", {
+    token_id: agent.registryTokenId,
+    agent_uri: agentUri,
+    metadata_hash_hex: metadataHash,
+    sender,
+    network: "testnet",
+  });
+  const info = await callRegistryTool("contract_info", { network: "testnet" });
+  const receiveName = typeof built.receive_name === "string" ? built.receive_name : "CIS-8004.setAgentURI";
+  const entrypoint = receiveName.split(".").at(-1) ?? "setAgentURI";
+  const schemaBase64 =
+    typeof info.cis8004_module_ref === "string"
+      ? await registryParameterSchema(info.cis8004_module_ref, entrypoint)
+      : undefined;
+  if (!schemaBase64) throw new Error("The Agent Registry schema for setAgentURI could not be loaded.");
+  agent.cardJson = cardJson;
+  agent.cardHash = metadataHash;
+  agent.cardUri = agentUri;
+  agent.updatedAt = new Date().toISOString();
+  store.agents.set(agent.id, agent);
+  store.recordEvent({
+    type: "agent.card_hosted",
+    agentId: agent.id,
+    ownerRef: agent.ownerHumanId,
+    detail: { agentUri, cardHash: metadataHash, tokenId: agent.registryTokenId, anchored: false },
+  });
+  store.persist();
+  const address = built.contract_address as { index?: number; subindex?: number } | undefined;
+  return {
+    agentId: agent.id,
+    agentUri,
+    tokenId: agent.registryTokenId,
+    contractIndex: address?.index ?? REGISTRY_CONTRACT_INDEX,
+    contractSubindex: address?.subindex ?? 0,
+    receiveName,
+    parameterJson: built.parameter_json,
+    energy: Number(built.suggested_energy ?? 30000),
+    schemaBase64,
+  };
+}
+
+export async function confirmCardPublish(agentId: string, txHash: string, sender: string) {
+  const store = getStore();
+  const agent = store.agents.get(agentId);
+  if (!agent) return undefined;
+  const check = await verifyFinalizedContractUpdate({
+    txHash,
+    sender,
+    contractIndex: agent.registrationContractIndex ?? REGISTRY_CONTRACT_INDEX,
+    receiveName: "CIS-8004.setAgentURI",
+  });
+  store.recordEvent({
+    type: check.ok ? "agent.card_anchored" : "agent.card_unconfirmed",
+    agentId: agent.id,
+    detail: { txHash, status: check.status, detail: check.detail },
+  });
+  store.persist();
+  if (!check.ok) return { agent, check, badge: undefined };
+  if (!agent.registryRef) await linkRegistryToken(agent, sender);
+  const badge = agent.registryRef ? await verifyAgentBadge(agent.id, agent.registryRef) : undefined;
+  return { agent: store.agents.get(agent.id) ?? agent, check, badge };
 }
 
 export function agentCardDocument(agent: AgentRecord, origin: string) {
