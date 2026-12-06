@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { instructAgent } from "@/lib/agepay-server";
+import { instructAgent, sessionFrom } from "@/lib/agepay-server";
 import { rejectOperator } from "@/lib/operator";
 
 export const runtime = "nodejs";
@@ -15,6 +15,10 @@ export async function POST(req: Request) {
   if (!body.agentId || !body.instruction) {
     return NextResponse.json({ ok: false, error: "agentId and instruction are required" }, { status: 400 });
   }
-  const result = instructAgent(body.agentId, body.instruction, body.idempotencyKey);
+  const session = sessionFrom(req);
+  if (!session) {
+    return NextResponse.json({ ok: false, error: "Sign in with the Concordium wallet before running the agent." }, { status: 401 });
+  }
+  const result = instructAgent(body.agentId, body.instruction, body.idempotencyKey, session.address);
   return NextResponse.json(result, { status: result.ok ? 200 : 403 });
 }

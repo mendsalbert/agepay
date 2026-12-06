@@ -91,7 +91,40 @@ function publicAgent(agent: AgentRecord) {
   };
 }
 
-export function instructAgent(agentId: string, instruction: string, idempotencyKey?: string) {
+export function sessionFrom(req: Request) {
+  return currentSession(readCookie(req.headers.get("cookie"), "agepay_session"));
+}
+
+function readCookie(header: string | null, name: string) {
+  const parts = header?.split(";").map((part) => part.trim()) ?? [];
+  const match = parts.find((part) => part.startsWith(`${name}=`));
+  return match ? decodeURIComponent(match.slice(name.length + 1)) : undefined;
+}
+
+export function instructAgent(agentId: string, instruction: string, idempotencyKey?: string, sender?: string) {
+  const store = getStore();
+  const payer = store.agents.get(agentId);
+  if (sender && payer) {
+    if (payer.walletAddress && payer.walletAddress !== sender) {
+      return {
+        ok: false,
+        stage: "rejected",
+        replayed: false,
+        trace: [],
+        error: "The connected wallet does not match this agent's account.",
+      };
+    }
+    if (!payer.walletAddress) setAgentWallet(agentId, sender);
+  }
+  if (payer && !payer.walletAddress && !sender) {
+    return {
+      ok: false,
+      stage: "rejected",
+      replayed: false,
+      trace: [],
+      error: "Connect the Concordium wallet before running the agent. That account pays the data provider.",
+    };
+  }
   return runFinancialInstruction(getStore(), { agentId, instruction, idempotencyKey }, RECEIPT_SECRET);
 }
 
@@ -584,8 +617,8 @@ export async function executePayment(paymentId: string) {
   return executeAuthorisedPayment(getStore(), paymentId, RECEIPT_SECRET);
 }
 
-export async function confirmPayment(paymentId: string, txHash: string) {
-  return confirmObservedPayment(getStore(), paymentId, txHash, RECEIPT_SECRET);
+export async function confirmPayment(paymentId: string, txHash: string, signer?: string) {
+  return confirmObservedPayment(getStore(), paymentId, txHash, RECEIPT_SECRET, signer);
 }
 
 export function decidePayment(paymentId: string, accept: boolean) {

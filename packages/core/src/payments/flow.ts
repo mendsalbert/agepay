@@ -49,6 +49,24 @@ function isAccountAddress(value: string): boolean {
   return /^[1-9A-HJ-NP-Za-km-z]{48,60}$/.test(value);
 }
 
+/** Fill a missing payer from the wallet that will sign, and refuse a mismatched pair. */
+export function bindPaymentSender(payment: PaymentRecord, sender: string | undefined): string | undefined {
+  if (sender && isAccountAddress(sender)) {
+    if (
+      payment.intent.senderAddress &&
+      isAccountAddress(payment.intent.senderAddress) &&
+      payment.intent.senderAddress !== sender
+    ) {
+      return "This payment was authorised for a different Concordium account.";
+    }
+    payment.intent.senderAddress = sender;
+  }
+  if (!isAccountAddress(payment.intent.senderAddress ?? "") || !isAccountAddress(payment.intent.recipientAddress)) {
+    return "Sender and recipient must be Concordium account addresses before a hash can be confirmed.";
+  }
+  return undefined;
+}
+
 export function authorisePayment(
   store: AgePayStore,
   input: {
@@ -285,6 +303,7 @@ export async function confirmObservedPayment(
   paymentId: string,
   txHash: string,
   secret: string,
+  signer?: string,
 ): Promise<FlowResult> {
   const payment = store.payments.get(paymentId);
   if (!payment) return { ok: false, stage: "rejected", replayed: false, trace: [] };
@@ -296,18 +315,32 @@ export async function confirmObservedPayment(
     store.persist();
     return { ok: false, stage: gate.decision?.verdict ?? "rejected", replayed: false, trace: [], decision: gate.decision, payment };
   }
-  if (!payment.intent.senderAddress || !isAccountAddress(payment.intent.recipientAddress)) {
-    payment.chainDetail = "Sender and recipient must be Concordium account addresses before a hash can be confirmed.";
-    payment.status = "failed";
+  const partyError = bindPaymentSender(payment, signer);
+  if (partyError) {
+    payment.chainDetail = partyError;
+    payment.status = "authorized";
     store.payments.set(payment.id, payment);
     store.persist();
-    return { ok: false, stage: "failed", replayed: false, trace: [], decision: gate.decision, payment };
+    return { ok: false, stage: "authorized", replayed: false, trace: [], decision: gate.decision, payment };
+  }
+  const senderAddress = payment.intent.senderAddress;
+  if (!senderAddress) {
+    payment.chainDetail = "Sender and recipient must be Concordium account addresses before a hash can be confirmed.";
+    payment.status = "authorized";
+    store.payments.set(payment.id, payment);
+    store.persist();
+    return { ok: false, stage: "authorized", replayed: false, trace: [], decision: gate.decision, payment };
+  }
+  const payer = store.agents.get(payment.intent.agentId);
+  if (payer && !payer.walletAddress) {
+    payer.walletAddress = senderAddress;
+    store.agents.set(payer.id, payer);
   }
   const check = await verifyFinalizedTransfer({
     txHash,
     recipient: payment.intent.recipientAddress,
     microCcd: ccdToMicro(payment.intent.amount),
-    sender: payment.intent.senderAddress,
+    sender: senderAddress,
     memo: payment.expectedMemo ?? paymentMemo(payment.id),
   });
   return applyChainResult(store, payment, gate.permission, txHash, check, secret);

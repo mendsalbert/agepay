@@ -146,6 +146,10 @@ export function OperatePage() {
   }
 
   async function runInstruction() {
+    if (!account) {
+      setError("Connect the Concordium wallet before running the agent. That account pays the data provider.");
+      return;
+    }
     setBusy(true);
     setError("");
     setResult(null);
@@ -156,6 +160,7 @@ export function OperatePage() {
         body: JSON.stringify({ agentId: payerId, instruction }),
       });
       const json = (await response.json()) as InstructResult;
+      if (!response.ok || json.error) setError(json.error ?? "The agent could not run.");
       setResult(json);
       await reload();
     } catch (cause) {
@@ -192,6 +197,7 @@ export function OperatePage() {
         body: JSON.stringify({ txHash }),
       });
       const json = await confirmed.json();
+      if (!confirmed.ok) setError(json.error ?? json.payment?.chainDetail ?? "The transfer could not be confirmed.");
       setResult(json);
       await reload();
     } catch (cause) {

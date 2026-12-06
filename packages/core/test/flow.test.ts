@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { interpretPaymentInstruction } from "../src/agent/interpret";
 import { ccdToMicro, memoMatches, paymentMemo } from "../src/payments/money";
-import { approvePayment, authorisePayment, revokePermission, runFinancialInstruction } from "../src/payments/flow";
+import { approvePayment, authorisePayment, bindPaymentSender, revokePermission, runFinancialInstruction } from "../src/payments/flow";
 import { AgePayStore } from "../src/store/memory";
 
 const secret = "test-secret";
@@ -99,6 +99,40 @@ describe("instruction and authorisation", () => {
     expect(second.replayed).toBe(true);
     expect(second.payment?.id).toBe(first.payment?.id);
     expect(store.payments.size).toBe(1);
+  });
+
+  it("records the research agent wallet as the sender", () => {
+    const store = seeded();
+    const payer = store.agents.get("agent_research");
+    const payee = store.agents.get("agent_data");
+    const sender = "4PaYSPERpTeYjQ1yQ6fZCakVoxv8YTKhp7cSVo2mtEGgcG3fR2";
+    const recipient = "3avrifNfXHYJ3uTjP9XYyq6vDz43yLrFyGjz4meqzNmLjpa8ya";
+    payer!.walletAddress = sender;
+    payee!.walletAddress = recipient;
+    const result = runFinancialInstruction(
+      store,
+      { agentId: "agent_research", instruction: "Pay the data provider 3 CCD for the latest market intelligence report." },
+      secret,
+    );
+    expect(result.payment?.intent.senderAddress).toBe(sender);
+    expect(result.payment?.intent.recipientAddress).toBe(recipient);
+    expect(bindPaymentSender(result.payment!, sender)).toBeUndefined();
+  });
+
+  it("keeps a payment signable when the signer arrives at confirmation", () => {
+    const store = seeded();
+    const payee = store.agents.get("agent_data");
+    const sender = "4PaYSPERpTeYjQ1yQ6fZCakVoxv8YTKhp7cSVo2mtEGgcG3fR2";
+    const recipient = "3avrifNfXHYJ3uTjP9XYyq6vDz43yLrFyGjz4meqzNmLjpa8ya";
+    payee!.walletAddress = recipient;
+    const result = runFinancialInstruction(
+      store,
+      { agentId: "agent_research", instruction: "Pay the data provider 3 CCD for the latest market intelligence report." },
+      secret,
+    );
+    expect(result.payment?.intent.senderAddress).toBeUndefined();
+    expect(bindPaymentSender(result.payment!, sender)).toBeUndefined();
+    expect(result.payment?.intent.senderAddress).toBe(sender);
   });
 
   it("refuses a named agent whose wallet does not match the stated account", () => {
