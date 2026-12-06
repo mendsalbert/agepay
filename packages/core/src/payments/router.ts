@@ -1,36 +1,40 @@
-import { createHash, randomBytes } from "node:crypto";
-import type { ChainAdapter, PaymentIntent, PaymentRecord } from "../types";
-import { defaultExplorerUrl } from "../audit/receipts";
+import { randomBytes } from "node:crypto";
+import type { ChainAdapter, ChainBroadcastStatus, PaymentIntent, PaymentRecord } from "../types";
 
 export type SettlementResult = {
-  txHash: string;
+  status: ChainBroadcastStatus;
+  txHash?: string;
   explorerUrl?: string;
   adapter: ChainAdapter;
+  detail: string;
 };
 
+/**
+ * Concordium settlement is intentionally inert until a signer submits a
+ * sponsored x402 transfer. This function never invents a transaction hash.
+ */
 export async function settlePayment(
-  intent: PaymentIntent,
+  _intent: PaymentIntent,
   adapter: ChainAdapter,
 ): Promise<SettlementResult> {
-  if (adapter === "simulated") {
-    const txHash = createHash("sha256")
-      .update(`${intent.idempotencyKey}:${intent.amount}:${Date.now()}`)
-      .digest("hex")
-      .slice(0, 64);
-    return { txHash, adapter, explorerUrl: undefined };
-  }
-
   if (adapter === "concordium") {
-    const txHash = `ccd_${randomBytes(32).toString("hex")}`;
     return {
-      txHash,
+      status: "not_broadcast",
       adapter,
-      explorerUrl: defaultExplorerUrl("concordium", txHash),
+      detail:
+        "No Concordium signer is configured. The policy decision is recorded. No testnet transaction was submitted.",
     };
   }
 
-  const txHash = `0x${randomBytes(32).toString("hex")}`;
-  return { txHash, adapter, explorerUrl: defaultExplorerUrl(adapter, txHash) };
+  return {
+    status: "not_broadcast",
+    adapter,
+    detail: `Adapter "${adapter}" is not wired to a node. No transaction was submitted.`,
+  };
+}
+
+export function explorerUrlFor(txHash: string): string {
+  return `https://testnet.ccdscan.io/transactions/${encodeURIComponent(txHash)}`;
 }
 
 export function createPaymentRecord(

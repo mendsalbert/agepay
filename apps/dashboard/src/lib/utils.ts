@@ -39,3 +39,22 @@ export function shortId(id: string, len = 8) {
   if (id.length <= len + 3) return id;
   return `${id.slice(0, len)}…`;
 }
+
+export function formatCcd(amount: number) {
+  const formatted = new Intl.NumberFormat("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(amount);
+  return `${formatted} CCD`;
+}
+
+export function shortAddress(address: string) {
+  if (address.length <= 16) return address;
+  return `${address.slice(0, 8)}…${address.slice(-4)}`;
+}
+
+export function withinRange(iso: string, range: "all" | "1d" | "7d" | "30d", now = Date.now()) {
+  if (range === "all") return true;
+  const windows = { "1d": 86_400_000, "7d": 7 * 86_400_000, "30d": 30 * 86_400_000 };
+  return now - new Date(iso).getTime() <= windows[range];
+}

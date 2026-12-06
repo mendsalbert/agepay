@@ -9,6 +9,7 @@
     "dev": "npm run dev -w @agepay/dashboard",
     "build": "npm run build -w @agepay/dashboard",
     "typecheck": "npm run typecheck -w @agepay/dashboard && npm run typecheck -w @agepay/core",
+    "test": "npm run test -w @agepay/core",
     "mcp": "npm run start -w @agepay/mcp-server"
   },
   "engines": {

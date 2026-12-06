@@ -38,7 +38,7 @@ function AgePayAvatar() {
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
-      src="/assets/logo/logo.png"
+      src="/assets/logo/singlelogo.png"
       alt=""
       className="size-5 rounded-[5px] object-cover"
       width={20}

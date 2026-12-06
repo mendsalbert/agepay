@@ -11,6 +11,8 @@
   },
   "dependencies": {
     "@agepay/core": "0.1.0",
+    "@concordium/browser-wallet-api-helpers": "^3.3.0",
+    "@concordium/web-sdk": "^12.1.0",
     "@radix-ui/react-slot": "^1.5.0",
     "@radix-ui/react-tabs": "^1.2.1",
     "class-variance-authority": "^0.7.1",
@@ -27,10 +29,10 @@
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
+    "@types/flubber": "^0.4.0",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "@types/flubber": "^0.4.0",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "tailwindcss": "4.3.3",

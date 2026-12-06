@@ -14,12 +14,15 @@ const syne = Syne({
 });
 
 export const metadata: Metadata = {
-  title: "AgePay — Agentic finance",
+  title: {
+    default: "AgePay — Financial infrastructure for AI agents",
+    template: "%s · AgePay",
+  },
   description:
-    "Give AI agents the ability to transact — without giving them unlimited control. Secure financial OS for autonomous agents.",
+    "Give your AI agents the ability to pay. Never give up control of your money.",
   icons: {
-    icon: [{ url: "/assets/logo/logo.png", type: "image/png" }],
-    apple: [{ url: "/assets/logo/logo.png" }],
+    icon: [{ url: "/assets/logo/singlelogo.png", type: "image/png" }],
+    apple: [{ url: "/assets/logo/singlelogo.png" }],
   },
 };
 
@@ -31,7 +34,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${dmSans.variable} ${syne.variable} h-full antialiased`}
+      className={`${dmSans.variable} ${syne.variable} dark h-full scroll-smooth antialiased`}
     >
       <body className="flex min-h-full flex-col font-sans">
         {children}

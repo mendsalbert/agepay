@@ -8,7 +8,7 @@
 2. AgePay agent registered with **Verified by Concordium** badge
 3. Counterparty agent lookup via MCP (`npm run mcp` + `/demo`)
 4. Policy engine authorises payment (limits enforced off-chain — not Protocol-Level Locks)
-5. x402 settlement via Concordium adapter (testnet explorer URL; wire real SDK in `adapters/concordium/`)
+5. Direct CCD transfer on testnet (explorer URL only after finalisation). x402 is not integrated.
 6. Audit receipt with verifiable signature
 
 ## Deliverables
