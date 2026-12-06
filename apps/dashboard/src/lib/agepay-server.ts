@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import {
   approvePayment,
   authorisePayment,
@@ -10,9 +10,7 @@ import {
   executeAuthorisedPayment,
   getRegistryNetworkStatus,
   getStore,
-  issueChallenge,
   listIndexedAgents,
-  openSession,
   readAccountBalance,
   readConsensus,
   readSession,
@@ -186,14 +184,56 @@ export function createAgent(input: Parameters<typeof createOwnedAgent>[1]) {
   return createOwnedAgent(getStore(), input);
 }
 
+const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
+const CHALLENGE_MS = 5 * 60 * 1000;
+
+function authSecret() {
+  return process.env.AGEPAY_RECEIPT_SECRET ?? "dev-receipt-secret-change-me";
+}
+
+function seal(payload: Record<string, string>) {
+  const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
+  const mac = createHmac("sha256", authSecret()).update(body).digest("base64url");
+  return `${body}.${mac}`;
+}
+
+function unseal(token: string): Record<string, string> | undefined {
+  const dot = token.lastIndexOf(".");
+  if (dot <= 0) return undefined;
+  const body = token.slice(0, dot);
+  const mac = token.slice(dot + 1);
+  const expected = createHmac("sha256", authSecret()).update(body).digest("base64url");
+  const actualBuffer = Buffer.from(mac);
+  const expectedBuffer = Buffer.from(expected);
+  if (actualBuffer.length !== expectedBuffer.length || !timingSafeEqual(actualBuffer, expectedBuffer)) return undefined;
+  try {
+    const parsed = JSON.parse(Buffer.from(body, "base64url").toString()) as Record<string, string>;
+    return parsed && typeof parsed === "object" ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function beginSignIn(address: string) {
-  return issueChallenge(getStore(), address);
+  const expiresAt = new Date(Date.now() + CHALLENGE_MS).toISOString();
+  const message = [
+    "AgePay sign-in",
+    `Account: ${address}`,
+    `Nonce: ${randomBytes(16).toString("hex")}`,
+    `Expires: ${expiresAt}`,
+  ].join("\n");
+  return {
+    id: seal({ kind: "challenge", address, message, expiresAt }),
+    address,
+    message,
+    expiresAt,
+    used: false,
+  };
 }
 
 export async function finishSignIn(challengeId: string, address: string, signature: AccountTransactionSignature) {
-  const store = getStore();
-  const challenge = store.challenges.get(challengeId);
-  if (!challenge || challenge.used || challenge.address !== address) {
+  const challenge = unseal(challengeId);
+  if (!challenge || challenge.kind !== "challenge" || challenge.address !== address || !challenge.message || !challenge.expiresAt) {
     return { ok: false as const, error: "Sign-in challenge is missing, reused, or for a different account." };
   }
   if (new Date(challenge.expiresAt).getTime() <= Date.now()) {
@@ -201,10 +241,25 @@ export async function finishSignIn(challengeId: string, address: string, signatu
   }
   const valid = await verifyAccountMessage(address, challenge.message, signature);
   if (!valid) return { ok: false as const, error: "The wallet signature does not match this account." };
-  return openSession(store, challengeId, address);
+  try {
+    bindOwnerAccount(address);
+  } catch {
+    // The hosted app has no durable disk. The signed session cookie still proves the account.
+  }
+  const expiresAt = new Date(Date.now() + SESSION_MS).toISOString();
+  return {
+    ok: true as const,
+    session: { token: seal({ kind: "session", address, expiresAt }), address, expiresAt },
+  };
 }
 
 export function currentSession(token: string | undefined) {
+  if (!token) return undefined;
+  const sealed = unseal(token);
+  if (sealed?.kind === "session" && sealed.address && sealed.expiresAt) {
+    if (new Date(sealed.expiresAt).getTime() <= Date.now()) return undefined;
+    return { token, address: sealed.address, expiresAt: sealed.expiresAt };
+  }
   return readSession(getStore(), token);
 }
 

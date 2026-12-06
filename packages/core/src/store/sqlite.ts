@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname } from "node:path";
 import type { AuthChallenge, AuthSession } from "./memory";
 import type {
@@ -47,14 +48,34 @@ type SqlDatabase = {
 let database: SqlDatabase | undefined;
 let sqliteUnavailable = false;
 
+function dataDir() {
+  if (process.env.AGEPAY_DATA_DIR) return process.env.AGEPAY_DATA_DIR;
+  // Vercel serves the app from a read-only /var/task tree. /tmp is the writable disk.
+  if (process.env.VERCEL) return `${tmpdir()}/agepay`;
+  return `${process.cwd()}/.data`;
+}
+
 function databasePath() {
   if (process.env.AGEPAY_DATABASE) return process.env.AGEPAY_DATABASE;
-  return `${process.cwd()}/.data/agepay.sqlite`;
+  return `${dataDir()}/agepay.sqlite`;
 }
 
 function jsonPath() {
   if (process.env.AGEPAY_DATA_FILE) return process.env.AGEPAY_DATA_FILE;
-  return `${process.cwd()}/.data/agepay.json`;
+  return `${dataDir()}/agepay.json`;
+}
+
+function writableFile(file: string) {
+  try {
+    mkdirSync(dirname(file), { recursive: true });
+    return file;
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code !== "ENOENT" && code !== "EACCES" && code !== "EROFS" && code !== "EPERM") throw error;
+    const fallback = `${tmpdir()}/agepay/${file.split("/").pop()}`;
+    mkdirSync(dirname(fallback), { recursive: true });
+    return fallback;
+  }
 }
 
 type SqliteModule = { DatabaseSync: new (path: string) => SqlDatabase };
@@ -73,8 +94,7 @@ function db(): SqlDatabase | undefined {
     sqliteUnavailable = true;
     return undefined;
   }
-  const file = databasePath();
-  mkdirSync(dirname(file), { recursive: true });
+  const file = writableFile(databasePath());
   database = new sqlite.DatabaseSync(file);
   database.exec(`
     CREATE TABLE IF NOT EXISTS humans (id TEXT PRIMARY KEY, body TEXT NOT NULL);
@@ -190,7 +210,6 @@ function importJson(): WorkspaceSnapshot | undefined {
 }
 
 function saveJson(snapshot: WorkspaceSnapshot) {
-  const file = jsonPath();
-  mkdirSync(dirname(file), { recursive: true });
+  const file = writableFile(jsonPath());
   writeFileSync(file, JSON.stringify(snapshot));
 }
