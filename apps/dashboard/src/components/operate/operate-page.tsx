@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { rewriteWalletError, signTransferWithMemo } from "@/lib/wallet/concordium";
 import { signInWithConcordium } from "@/lib/wallet/sign-in";
 
 type Overview = {
@@ -176,21 +177,12 @@ export function OperatePage() {
     setBusy(true);
     setError("");
     try {
-      const { detectConcordiumProvider } = await import("@concordium/browser-wallet-api-helpers");
-      const { AccountAddress, AccountTransactionType, CcdAmount, DataBlob } = await import("@concordium/web-sdk");
-      const provider = await detectConcordiumProvider(5000);
-      const memo = `agepay:${payment.id}`;
-      const bytes = new TextEncoder().encode(memo);
-      const hash = await provider.sendTransaction(
-        AccountAddress.fromBase58(account),
-        AccountTransactionType.TransferWithMemo,
-        {
-          amount: CcdAmount.fromMicroCcd(ccdMicro(payment.intent.amount)),
-          toAddress: AccountAddress.fromBase58(payment.intent.recipientAddress),
-          memo: new DataBlob(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)),
-        },
-      );
-      const txHash = walletHash(hash);
+      const txHash = await signTransferWithMemo({
+        account,
+        amount: payment.intent.amount,
+        recipient: payment.intent.recipientAddress,
+        memo: `agepay:${payment.id}`,
+      });
       const confirmed = await fetch(`/api/payments/${payment.id}/confirm`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -201,7 +193,7 @@ export function OperatePage() {
       setResult(json);
       await reload();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Wallet signing failed");
+      setError(rewriteWalletError(cause, "CCD transfer").message);
     } finally {
       setBusy(false);
     }
@@ -423,24 +415,10 @@ function pickPayer(overview: Overview | null): string {
   return (onChain ?? candidates[0])?.id ?? "agent_research";
 }
 
-function ccdMicro(amount: number): bigint {
-  const [whole, frac = ""] = amount.toString().split(".");
-  return BigInt(whole) * BigInt(1000000) + BigInt((frac + "000000").slice(0, 6));
-}
-
 function formatMicro(micro: string) {
   const value = BigInt(micro);
   const scale = BigInt(1000000);
   const whole = value / scale;
   const frac = (value % scale).toString().padStart(6, "0").replace(/0+$/, "");
   return frac ? `${whole}.${frac}` : whole.toString();
-}
-
-function walletHash(value: unknown): string {
-  if (typeof value === "string" && /^[0-9a-fA-F]{64}$/.test(value)) return value;
-  if (value && typeof value === "object" && "toString" in value) {
-    const text = String(value);
-    if (/^[0-9a-fA-F]{64}$/.test(text)) return text;
-  }
-  throw new Error("The wallet did not return a transaction hash.");
 }

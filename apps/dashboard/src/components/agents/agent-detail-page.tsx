@@ -6,22 +6,15 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ConsolePage, PageHeader, Panel, StatusBadge } from "@/components/console/ui";
 import { useLiveWorkspace, type LiveAgent } from "@/lib/live/use-workspace";
+import { rewriteWalletError, signContractUpdate } from "@/lib/wallet/concordium";
 import { concordiumTxUrl, shortAddress } from "@/lib/utils";
-
-type ContractPayload = {
-  contractIndex: number;
-  contractSubindex: number;
-  receiveName: string;
-  energy: number;
-  parameterJson: unknown;
-  schemaBase64: string;
-};
 
 export function AgentDetailPage({ id }: { id: string }) {
   const { data, error, loading, reload } = useLiveWorkspace();
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   const synced = useRef(false);
+  const signing = useRef(false);
 
   const found = data?.agents.find((item) => item.id === id);
   const needsSync = Boolean(found && found.registryTokenId == null && (found.registrationTxHash || found.status !== "pending"));
@@ -43,31 +36,13 @@ export function AgentDetailPage({ id }: { id: string }) {
   const registryStatus = agent.verifiedByConcordium ? "verified" : onChain ? "registered" : "pending";
   const cardIsPublic = Boolean(agent.cardUri && !/\/\/(0\.0\.0\.0|localhost|127\.0\.0\.1)[:/]/.test(agent.cardUri));
 
-  async function signContractUpdate(payload: ContractPayload): Promise<string> {
-    if (!account) throw new Error("Sign in with the Concordium wallet before signing.");
-    const { detectConcordiumProvider, SchemaType } = await import("@concordium/browser-wallet-api-helpers");
-    const { AccountAddress, AccountTransactionType, CcdAmount, ContractAddress, Energy, ReceiveName } = await import("@concordium/web-sdk");
-    const provider = await detectConcordiumProvider(5000);
-    const submitted = await provider.sendTransaction(
-      AccountAddress.fromBase58(account),
-      AccountTransactionType.Update,
-      {
-        amount: CcdAmount.fromMicroCcd(BigInt(0)),
-        address: ContractAddress.create(payload.contractIndex, payload.contractSubindex),
-        receiveName: ReceiveName.fromString(payload.receiveName),
-        maxContractExecutionEnergy: Energy.create(payload.energy),
-      },
-      payload.parameterJson as never,
-      { type: SchemaType.Parameter, value: payload.schemaBase64 },
-    );
-    return walletHash(submitted);
-  }
-
   async function register() {
     if (!account) {
       setNote("Sign in with the Concordium wallet before registering.");
       return;
     }
+    if (signing.current || busy) return;
+    signing.current = true;
     setBusy(true);
     setNote("Building the registry transaction…");
     try {
@@ -78,8 +53,8 @@ export function AgentDetailPage({ id }: { id: string }) {
       });
       const payloadJson = await prepared.json();
       if (!prepared.ok) throw new Error(payloadJson.error ?? "Could not build the registry transaction.");
-      setNote("Approve the registration in the Concordium wallet.");
-      const txHash = await signContractUpdate(payloadJson.payload);
+      setNote("Approve the registration in the Concordium wallet. If nothing opens, click the extension icon in the toolbar.");
+      const txHash = await signContractUpdate(account, payloadJson.payload);
       setNote("Wallet submitted the registration. Waiting for Concordium to finalise it.");
       const confirmed = await fetch(`/api/agents/${agent.id}/registration`, {
         method: "POST",
@@ -96,10 +71,11 @@ export function AgentDetailPage({ id }: { id: string }) {
       await fetch(`/api/agents/${agent.id}/sync`, { method: "POST" });
       await reload();
     } catch (cause) {
-      const message = cause instanceof Error ? cause.message : "Registration failed.";
+      const message = rewriteWalletError(cause, "registration").message;
       setNote(message);
       toast.error(message);
     } finally {
+      signing.current = false;
       setBusy(false);
     }
   }
@@ -109,6 +85,8 @@ export function AgentDetailPage({ id }: { id: string }) {
       setNote("Sign in with the Concordium wallet before publishing.");
       return;
     }
+    if (signing.current || busy) return;
+    signing.current = true;
     setBusy(true);
     setNote("Building the Agent Card at a public URL…");
     try {
@@ -119,8 +97,10 @@ export function AgentDetailPage({ id }: { id: string }) {
       });
       const payloadJson = await prepared.json();
       if (!prepared.ok) throw new Error(payloadJson.error ?? "Could not build the card update.");
-      setNote(`Approve setAgentURI for token #${payloadJson.payload.tokenId} in the Concordium wallet.`);
-      const txHash = await signContractUpdate(payloadJson.payload);
+      setNote(
+        `Approve setAgentURI for token #${payloadJson.payload.tokenId} in the Concordium wallet. If a previous request is still open, reject it first.`,
+      );
+      const txHash = await signContractUpdate(account, payloadJson.payload);
       setNote("Submitted. Waiting for finalisation, then asking Concordium to check the badge…");
       const confirmed = await fetch(`/api/agents/${agent.id}/publish`, {
         method: "POST",
@@ -140,10 +120,11 @@ export function AgentDetailPage({ id }: { id: string }) {
       }
       await reload();
     } catch (cause) {
-      const message = cause instanceof Error ? cause.message : "Publishing failed.";
+      const message = rewriteWalletError(cause, "Publish card & verify").message;
       setNote(message);
       toast.error(message);
     } finally {
+      signing.current = false;
       setBusy(false);
     }
   }
@@ -252,8 +233,3 @@ function Row({ label, value }: { label: string; value: string }) {
   );
 }
 
-function walletHash(value: unknown): string {
-  const text = String(value);
-  if (/^[0-9a-fA-F]{64}$/.test(text)) return text;
-  throw new Error("The wallet did not return a transaction hash.");
-}
