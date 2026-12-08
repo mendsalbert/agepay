@@ -171,27 +171,38 @@ export function OperatePage() {
     }
   }
 
+  async function confirmPaymentHash(txHash: string) {
+    const payment = result?.payment;
+    if (!payment) return;
+    const confirmed = await fetch(`/api/payments/${payment.id}/confirm`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ txHash }),
+    });
+    const json = await confirmed.json();
+    if (!confirmed.ok) setError(json.error ?? json.payment?.chainDetail ?? "The transfer could not be confirmed.");
+    setResult(json);
+    await reload();
+  }
+
   async function signPayment() {
     const payment = result?.payment;
     if (!payment || !account) return;
     setBusy(true);
     setError("");
     try {
+      // Re-confirm an already-broadcast hash. Do not open the wallet again or a second transfer is sent.
+      if (payment.txHash && payment.chainStatus === "submitted") {
+        await confirmPaymentHash(payment.txHash);
+        return;
+      }
       const txHash = await signTransferWithMemo({
         account,
         amount: payment.intent.amount,
         recipient: payment.intent.recipientAddress,
         memo: `agepay:${payment.id}`,
       });
-      const confirmed = await fetch(`/api/payments/${payment.id}/confirm`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ txHash }),
-      });
-      const json = await confirmed.json();
-      if (!confirmed.ok) setError(json.error ?? json.payment?.chainDetail ?? "The transfer could not be confirmed.");
-      setResult(json);
-      await reload();
+      await confirmPaymentHash(txHash);
     } catch (cause) {
       setError(rewriteWalletError(cause, "CCD transfer").message);
     } finally {
@@ -377,7 +388,12 @@ export function OperatePage() {
               </a>
             ) : null}
             <div className="flex flex-wrap gap-2">
-              {payment.status === "authorized" ? (
+              {payment.status === "authorized" && payment.txHash && payment.chainStatus === "submitted" ? (
+                <Button type="button" size="sm" disabled={busy || !account} onClick={() => void signPayment()}>
+                  {busy ? "Waiting for finality…" : "Confirm finalisation"}
+                </Button>
+              ) : null}
+              {payment.status === "authorized" && !(payment.txHash && payment.chainStatus === "submitted") ? (
                 <Button type="button" size="sm" disabled={busy || !account} onClick={() => void signPayment()}>
                   Sign transfer
                 </Button>

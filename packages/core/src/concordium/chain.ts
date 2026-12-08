@@ -202,11 +202,23 @@ export async function verifyFinalizedTransfer(expected: ExpectedTransfer): Promi
       detail: error instanceof Error ? error.message : "Node rejected the transaction lookup.",
     };
   }
-  if (status.status === TransactionStatusEnum.Received) {
-    return { ok: false, status: "submitted", detail: "Transaction is in the mempool and is not finalised." };
-  }
-  if (status.status === TransactionStatusEnum.Committed) {
-    return { ok: false, status: "submitted", detail: "Transaction is committed and is not finalised." };
+  if (status.status === TransactionStatusEnum.Received || status.status === TransactionStatusEnum.Committed) {
+    try {
+      const finalized = await getNodeClient().waitForTransactionFinalization(
+        TransactionHash.fromHexString(expected.txHash),
+        90_000,
+      );
+      return matchSummary(finalized.summary, finalized.blockHash, expected);
+    } catch {
+      return {
+        ok: false,
+        status: "submitted",
+        detail:
+          status.status === TransactionStatusEnum.Committed
+            ? "Transaction is committed and is not finalised yet. Wait a few seconds, then confirm again."
+            : "Transaction is in the mempool and is not finalised yet. Wait a few seconds, then confirm again.",
+      };
+    }
   }
   return matchSummary(status.outcome.summary, status.outcome.blockHash, expected);
 }
