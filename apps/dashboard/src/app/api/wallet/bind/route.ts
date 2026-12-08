@@ -15,7 +15,7 @@ export async function POST(req: Request) {
   } catch {
     return NextResponse.json({ ok: false, error: "Not a Concordium account address" }, { status: 400 });
   }
-  const human = bindOwnerAccount(body.address);
+  const human = await bindOwnerAccount(body.address);
   if (!human) return NextResponse.json({ ok: false, error: "No owner record" }, { status: 404 });
   return NextResponse.json({
     ok: true,

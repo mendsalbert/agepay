@@ -5,7 +5,7 @@ export const runtime = "nodejs";
 
 export async function POST(req: Request) {
   const token = readCookie(req.headers.get("cookie"), "agepay_session");
-  endSession(token);
+  await endSession(token);
   const response = NextResponse.json({ ok: true });
   response.cookies.set("agepay_session", "", { httpOnly: true, path: "/", maxAge: 0 });
   return response;

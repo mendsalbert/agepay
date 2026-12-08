@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { randomBytes } from "node:crypto";
 import type {
   AgentRecord,
@@ -7,7 +8,8 @@ import type {
   PaymentRecord,
   SpendingPermission,
 } from "../types";
-import { loadWorkspace, saveWorkspace } from "./sqlite";
+import { blobConfigured, readBlobWorkspace, writeBlobWorkspace } from "./blob";
+import { loadWorkspace, saveWorkspace, type WorkspaceSnapshot } from "./sqlite";
 
 export type AuthChallenge = {
   id: string;
@@ -44,7 +46,11 @@ export class AgePayStore {
   /** When false, mutations stay in memory. The server store turns this on. */
   durable = false;
   /** Distinguishes this store from older in-memory instances kept by the dev server. */
-  storage = "sqlite" as const;
+  storage: "sqlite" | "blob" = "sqlite";
+  generation = 3;
+  /** ETag of the private workspace record. Writes send it so a stale request cannot overwrite a newer one. */
+  etag?: string;
+  pending: Promise<void> = Promise.resolve();
 
   seedDemo() {
     if (this.seedVersion === SEED_VERSION) return;
@@ -146,9 +152,8 @@ export class AgePayStore {
     if (this.events.length > 500) this.events.length = 500;
   }
 
-  persist() {
-    if (!this.durable) return;
-    saveWorkspace({
+  snapshot(): WorkspaceSnapshot {
+    return {
       humans: [...this.humans.values()],
       agents: [...this.agents.values()],
       permissions: [...this.permissions.values()],
@@ -158,12 +163,10 @@ export class AgePayStore {
       idempotency: [...this.idempotency.entries()],
       challenges: [...this.challenges.values()],
       sessions: [...this.sessions.values()],
-    });
+    };
   }
 
-  load(): boolean {
-    const snapshot = loadWorkspace();
-    if (!snapshot) return false;
+  apply(snapshot: WorkspaceSnapshot) {
     this.humans = new Map(snapshot.humans.map((item) => [item.id, item]));
     this.agents = new Map(snapshot.agents.map((item) => [item.id, item]));
     this.permissions = new Map(snapshot.permissions.map((item) => [item.id, item]));
@@ -174,6 +177,23 @@ export class AgePayStore {
     this.challenges = new Map(snapshot.challenges.map((item) => [item.id, item]));
     this.sessions = new Map(snapshot.sessions.map((item) => [item.token, item]));
     this.seedVersion = SEED_VERSION;
+  }
+
+  persist() {
+    if (!this.durable) return;
+    if (this.storage === "blob") {
+      this.pending = this.pending.then(async () => {
+        this.etag = await writeBlobWorkspace(this.snapshot(), this.etag);
+      });
+      return;
+    }
+    saveWorkspace(this.snapshot());
+  }
+
+  load(): boolean {
+    const snapshot = loadWorkspace();
+    if (!snapshot) return false;
+    this.apply(snapshot);
     return this.agents.size > 0;
   }
 }
@@ -183,14 +203,75 @@ declare global {
   var __agePayStore: AgePayStore | undefined;
 }
 
+const requestScope = new AsyncLocalStorage<true>();
+let workspaceQueue: Promise<void> = Promise.resolve();
+
+function usable(store: AgePayStore | undefined, storage: AgePayStore["storage"]) {
+  return Boolean(store && store.generation === 3 && store.storage === storage && store.challenges && typeof store.persist === "function");
+}
+
+function ensureFileStore() {
+  const existing = globalThis.__agePayStore;
+  if (usable(existing, "sqlite")) return existing as AgePayStore;
+  const store = new AgePayStore();
+  store.durable = true;
+  store.storage = "sqlite";
+  if (!store.load()) store.seedDemo();
+  globalThis.__agePayStore = store;
+  return store;
+}
+
+async function openBlobStore() {
+  const store = new AgePayStore();
+  store.durable = true;
+  store.storage = "blob";
+  const existing = await readBlobWorkspace();
+  if (existing) {
+    store.apply(existing.snapshot);
+    store.etag = existing.etag;
+  } else {
+    const file = loadWorkspace();
+    if (file?.agents.length) {
+      store.apply(file);
+      store.persist();
+    } else {
+      store.seedDemo();
+    }
+  }
+  await store.pending;
+  globalThis.__agePayStore = store;
+  return store;
+}
+
 export function getStore(): AgePayStore {
   const existing = globalThis.__agePayStore;
-  if (!existing || existing.storage !== "sqlite" || typeof existing.persist !== "function" || !existing.challenges) {
-    const store = new AgePayStore();
-    store.durable = true;
-    if (!store.load()) store.seedDemo();
-    globalThis.__agePayStore = store;
-    return store;
+  if (blobConfigured()) {
+    if (usable(existing, "blob")) return existing as AgePayStore;
+    throw new Error("Workspace store is not loaded for this request.");
   }
-  return existing;
+  return ensureFileStore();
+}
+
+/** Loads the durable workspace, runs `fn`, and flushes writes before resolving. */
+export function withWorkspace<T>(fn: () => T | Promise<T>): Promise<T> {
+  if (requestScope.getStore()) return Promise.resolve(fn());
+  const run = workspaceQueue.then(() => runWorkspace(fn));
+  workspaceQueue = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
+async function runWorkspace<T>(fn: () => T | Promise<T>): Promise<T> {
+  if (!blobConfigured()) {
+    ensureFileStore();
+    return requestScope.run(true, fn);
+  }
+  await openBlobStore();
+  try {
+    return await requestScope.run(true, fn);
+  } finally {
+    await globalThis.__agePayStore?.pending;
+  }
 }

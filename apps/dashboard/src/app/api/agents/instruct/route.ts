@@ -15,10 +15,10 @@ export async function POST(req: Request) {
   if (!body.agentId || !body.instruction) {
     return NextResponse.json({ ok: false, error: "agentId and instruction are required" }, { status: 400 });
   }
-  const session = sessionFrom(req);
+  const session = await sessionFrom(req);
   if (!session) {
     return NextResponse.json({ ok: false, error: "Sign in with the Concordium wallet before running the agent." }, { status: 401 });
   }
-  const result = instructAgent(body.agentId, body.instruction, body.idempotencyKey, session.address);
+  const result = await instructAgent(body.agentId, body.instruction, body.idempotencyKey, session.address);
   return NextResponse.json(result, { status: result.ok ? 200 : 403 });
 }

@@ -82,7 +82,7 @@ export function useLiveWorkspace() {
   const [error, setError] = useState("");
 
   const reload = useCallback(async () => {
-    const response = await fetch("/api/overview");
+    const response = await fetch("/api/overview", { cache: "no-store" });
     if (!response.ok) throw new Error("The workspace could not be loaded.");
     setData((await response.json()) as LiveWorkspace);
     setError("");

@@ -4,7 +4,7 @@ import { currentSession } from "@/lib/agepay-server";
 export const runtime = "nodejs";
 
 export async function GET(req: Request) {
-  const session = currentSession(readCookie(req.headers.get("cookie"), "agepay_session"));
+  const session = await currentSession(readCookie(req.headers.get("cookie"), "agepay_session"));
   if (!session) return NextResponse.json({ ok: false });
   return NextResponse.json({ ok: true, address: session.address, expiresAt: session.expiresAt });
 }

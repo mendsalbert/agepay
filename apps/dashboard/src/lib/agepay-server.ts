@@ -11,6 +11,7 @@ import {
   getRegistryNetworkStatus,
   getStore,
   listIndexedAgents,
+  withWorkspace,
   readAccountBalance,
   readConsensus,
   readSession,
@@ -32,6 +33,7 @@ export function receiptSecret() {
 }
 
 export function getOverview() {
+  return withWorkspace(() => {
   const store = getStore();
   const signer = describeSigner();
   return {
@@ -47,9 +49,11 @@ export function getOverview() {
     humans: [...store.humans.values()],
     signer: { configured: signer.configured, address: signer.address ?? null, error: signer.error ?? null },
   };
+  });
 }
 
 export async function runHackathonDemo(amount = 3, idempotencyKey?: string) {
+  return withWorkspace(async () => {
   const store = getStore();
   const payee = store.agents.get("agent_data");
   if (!payee) throw new Error("Data provider agent is missing");
@@ -80,6 +84,7 @@ export async function runHackathonDemo(amount = 3, idempotencyKey?: string) {
     receipt: payment?.receiptId ? store.receipts.get(payment.receiptId) : undefined,
     payee: publicAgent(payee),
   };
+  });
 }
 
 function publicAgent(agent: AgentRecord) {
@@ -102,6 +107,7 @@ function readCookie(header: string | null, name: string) {
 }
 
 export function instructAgent(agentId: string, instruction: string, idempotencyKey?: string, sender?: string) {
+  return withWorkspace(async () => {
   const store = getStore();
   const payer = store.agents.get(agentId);
   if (sender && payer) {
@@ -114,7 +120,7 @@ export function instructAgent(agentId: string, instruction: string, idempotencyK
         error: "The connected wallet does not match this agent's account.",
       };
     }
-    if (!payer.walletAddress) setAgentWallet(agentId, sender);
+    if (!payer.walletAddress) await setAgentWallet(agentId, sender);
   }
   if (payer && !payer.walletAddress && !sender) {
     return {
@@ -126,6 +132,7 @@ export function instructAgent(agentId: string, instruction: string, idempotencyK
     };
   }
   return runFinancialInstruction(getStore(), { agentId, instruction, idempotencyKey }, RECEIPT_SECRET);
+  });
 }
 
 export function requestPayment(input: {
@@ -137,6 +144,7 @@ export function requestPayment(input: {
   recipientAgentId?: string;
   idempotencyKey?: string;
 }) {
+  return withWorkspace(() => {
   const store = getStore();
   const match = [...store.agents.values()].find(
     (agent) => agent.id === input.recipientAgentId || agent.walletAddress === input.recipient || agent.id === input.recipient,
@@ -156,9 +164,11 @@ export function requestPayment(input: {
     },
     RECEIPT_SECRET,
   );
+  });
 }
 
 export function setAgentWallet(agentId: string, address: string) {
+  return withWorkspace(() => {
   const store = getStore();
   const agent = store.agents.get(agentId);
   if (!agent) return undefined;
@@ -173,9 +183,11 @@ export function setAgentWallet(agentId: string, address: string) {
   });
   store.persist();
   return agent;
+  });
 }
 
 export function bindOwnerAccount(address: string) {
+  return withWorkspace(() => {
   const store = getStore();
   const human = store.humans.get("human_demo_owner") ?? [...store.humans.values()][0];
   if (!human) return undefined;
@@ -188,9 +200,11 @@ export function bindOwnerAccount(address: string) {
   });
   store.persist();
   return human;
+  });
 }
 
 export async function verifyAgentBadge(agentId: string, tokenAddress: string) {
+  return withWorkspace(async () => {
   const store = getStore();
   const agent = store.agents.get(agentId);
   if (!agent) return undefined;
@@ -211,10 +225,11 @@ export async function verifyAgentBadge(agentId: string, tokenAddress: string) {
   });
   store.persist();
   return { agent, badgeValid: valid, network: agent.registryNetwork ?? null };
+  });
 }
 
 export function createAgent(input: Parameters<typeof createOwnedAgent>[1]) {
-  return createOwnedAgent(getStore(), input);
+  return withWorkspace(() => createOwnedAgent(getStore(), input));
 }
 
 const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
@@ -275,7 +290,7 @@ export async function finishSignIn(challengeId: string, address: string, signatu
   const valid = await verifyAccountMessage(address, challenge.message, signature);
   if (!valid) return { ok: false as const, error: "The wallet signature does not match this account." };
   try {
-    bindOwnerAccount(address);
+    await bindOwnerAccount(address);
   } catch {
     // The hosted app has no durable disk. The signed session cookie still proves the account.
   }
@@ -287,20 +302,23 @@ export async function finishSignIn(challengeId: string, address: string, signatu
 }
 
 export function currentSession(token: string | undefined) {
-  if (!token) return undefined;
+  if (!token) return Promise.resolve(undefined);
   const sealed = unseal(token);
   if (sealed?.kind === "session" && sealed.address && sealed.expiresAt) {
-    if (new Date(sealed.expiresAt).getTime() <= Date.now()) return undefined;
-    return { token, address: sealed.address, expiresAt: sealed.expiresAt };
+    if (new Date(sealed.expiresAt).getTime() <= Date.now()) return Promise.resolve(undefined);
+    return Promise.resolve({ token, address: sealed.address, expiresAt: sealed.expiresAt });
   }
-  return readSession(getStore(), token);
+  return withWorkspace(() => readSession(getStore(), token));
 }
 
 export function endSession(token: string | undefined) {
-  revokeSession(getStore(), token);
+  return withWorkspace(() => {
+    revokeSession(getStore(), token);
+  });
 }
 
 export async function prepareAgentRegistration(agentId: string, origin: string, sender: string) {
+  return withWorkspace(async () => {
   const store = getStore();
   const agent = store.agents.get(agentId);
   if (!agent) return undefined;
@@ -368,9 +386,11 @@ export async function prepareAgentRegistration(agentId: string, origin: string, 
     schemaBase64: schemaBase64 ?? null,
     sender,
   };
+  });
 }
 
 export async function confirmAgentRegistration(agentId: string, txHash: string, sender: string) {
+  return withWorkspace(async () => {
   const store = getStore();
   const agent = store.agents.get(agentId);
   if (!agent) return undefined;
@@ -408,6 +428,7 @@ export async function confirmAgentRegistration(agentId: string, txHash: string, 
   });
   store.persist();
   return { agent, check };
+  });
 }
 
 const REGISTRY_CONTRACT_INDEX = 12802;
@@ -437,6 +458,7 @@ function ownerAccount(agent: AgentRecord): string | undefined {
 }
 
 export async function syncAgentRegistry(agentId: string) {
+  return withWorkspace(async () => {
   const store = getStore();
   const agent = store.agents.get(agentId);
   if (!agent) return undefined;
@@ -449,6 +471,7 @@ export async function syncAgentRegistry(agentId: string) {
     store.persist();
   }
   return { agent, linked };
+  });
 }
 
 /**
@@ -478,6 +501,7 @@ export function isPublicOrigin(origin: string) {
 }
 
 export async function prepareCardPublish(agentId: string, origin: string, sender: string) {
+  return withWorkspace(async () => {
   const store = getStore();
   const agent = store.agents.get(agentId);
   if (!agent) return undefined;
@@ -552,9 +576,11 @@ export async function prepareCardPublish(agentId: string, origin: string, sender
     energy: Number(built.suggested_energy ?? 30000),
     schemaBase64,
   };
+  });
 }
 
 export async function confirmCardPublish(agentId: string, txHash: string, sender: string) {
+  return withWorkspace(async () => {
   const store = getStore();
   const agent = store.agents.get(agentId);
   if (!agent) return undefined;
@@ -574,6 +600,7 @@ export async function confirmCardPublish(agentId: string, txHash: string, sender
   if (!agent.registryRef) await linkRegistryToken(agent, sender);
   const badge = agent.registryRef ? await verifyAgentBadge(agent.id, agent.registryRef) : undefined;
   return { agent: store.agents.get(agent.id) ?? agent, check, badge };
+  });
 }
 
 export function agentCardDocument(agent: AgentRecord, origin: string) {
@@ -614,19 +641,19 @@ export async function accountBalance(address: string) {
 }
 
 export async function executePayment(paymentId: string) {
-  return executeAuthorisedPayment(getStore(), paymentId, RECEIPT_SECRET);
+  return withWorkspace(() => executeAuthorisedPayment(getStore(), paymentId, RECEIPT_SECRET));
 }
 
 export async function confirmPayment(paymentId: string, txHash: string, signer?: string) {
-  return confirmObservedPayment(getStore(), paymentId, txHash, RECEIPT_SECRET, signer);
+  return withWorkspace(() => confirmObservedPayment(getStore(), paymentId, txHash, RECEIPT_SECRET, signer));
 }
 
 export function decidePayment(paymentId: string, accept: boolean) {
-  return approvePayment(getStore(), paymentId, RECEIPT_SECRET, accept);
+  return withWorkspace(() => approvePayment(getStore(), paymentId, RECEIPT_SECRET, accept));
 }
 
 export function revokeSpending(permissionId: string) {
-  return revokePermission(getStore(), permissionId);
+  return withWorkspace(() => revokePermission(getStore(), permissionId));
 }
 
 export async function getConcordiumRegistryStatus() {
@@ -655,6 +682,7 @@ export async function lookupAgentMcp(agentId: string) {
     /* fall through */
   }
 
+  return withWorkspace(() => {
   const store = getStore();
   const agent = store.agents.get(agentId);
   if (!agent) return { source: "local" as const, error: "Agent not found" };
@@ -673,4 +701,5 @@ export async function lookupAgentMcp(agentId: string) {
       },
     },
   };
+  });
 }

@@ -7,7 +7,7 @@ const CARD_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache
 export async function GET(req: Request, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;
   try {
-    const agent = getOverview().agents.find((item) => item.id === id);
+    const agent = (await getOverview()).agents.find((item) => item.id === id);
     if (agent?.cardJson) return new NextResponse(agent.cardJson, { headers: CARD_HEADERS });
     if (agent) {
       const origin = new URL(req.url).origin;

@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@concordium/web-sdk": "^12.1.0",
-    "@grpc/grpc-js": "^1.14.7"
+    "@grpc/grpc-js": "^1.14.7",
+    "@vercel/blob": "^2.9.0"
   }
 }

@@ -1,8 +1,7 @@
 import { createServer } from "node:http";
-import { getStore } from "@agepay/core";
+import { getStore, withWorkspace } from "@agepay/core";
 
 const PORT = Number(process.env.AGEPAY_MCP_PORT ?? 3847);
-const store = getStore();
 
 function json(res: import("node:http").ServerResponse, status: number, body: unknown) {
   res.writeHead(status, { "Content-Type": "application/json" });
@@ -49,11 +48,13 @@ const server = createServer((req, res) => {
       body += chunk;
     });
     req.on("end", () => {
-      try {
+      void withWorkspace(() => {
+        const store = getStore();
         const parsed = JSON.parse(body || "{}") as { agentId?: string };
         const agent = parsed.agentId ? store.agents.get(parsed.agentId) : undefined;
         if (!agent) {
-          return json(res, 404, { error: "Agent not found" });
+          json(res, 404, { error: "Agent not found" });
+          return;
         }
         json(res, 200, {
           agent: {
@@ -65,9 +66,9 @@ const server = createServer((req, res) => {
             walletAddress: agent.walletAddress,
           },
         });
-      } catch {
+      }).catch(() => {
         json(res, 400, { error: "Invalid JSON body" });
-      }
+      });
     });
     return;
   }
@@ -78,20 +79,22 @@ const server = createServer((req, res) => {
       body += chunk;
     });
     req.on("end", () => {
-      try {
+      void withWorkspace(() => {
+        const store = getStore();
         const parsed = JSON.parse(body || "{}") as { agentId?: string };
         const agent = parsed.agentId ? store.agents.get(parsed.agentId) : undefined;
         if (!agent) {
-          return json(res, 404, { error: "Agent not found" });
+          json(res, 404, { error: "Agent not found" });
+          return;
         }
         json(res, 200, {
           agentId: agent.id,
           verifiedByConcordium: agent.verifiedByConcordium,
           badge: agent.verifiedByConcordium ? "Verified by Concordium" : "unverified",
         });
-      } catch {
+      }).catch(() => {
         json(res, 400, { error: "Invalid JSON body" });
-      }
+      });
     });
     return;
   }

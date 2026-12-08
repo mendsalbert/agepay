@@ -9,6 +9,6 @@ export async function POST(req: Request, context: { params: Promise<{ id: string
   if (denied) return denied;
   const { id } = await context.params;
   const body = (await req.json().catch(() => ({}))) as { accept?: boolean };
-  const result = decidePayment(id, body.accept === true);
+  const result = await decidePayment(id, body.accept === true);
   return NextResponse.json(result, { status: result.ok ? 200 : 403 });
 }

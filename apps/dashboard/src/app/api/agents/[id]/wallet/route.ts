@@ -16,7 +16,7 @@ export async function POST(req: Request, context: { params: Promise<{ id: string
   } catch {
     return NextResponse.json({ ok: false, error: "Not a Concordium account address" }, { status: 400 });
   }
-  const agent = setAgentWallet(id, body.address);
+  const agent = await setAgentWallet(id, body.address);
   if (!agent) return NextResponse.json({ ok: false, error: "Agent not found" }, { status: 404 });
   return NextResponse.json({ ok: true, agent });
 }

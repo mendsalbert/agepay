@@ -66,7 +66,7 @@ export function OperatePage() {
   const [walletStatus, setWalletStatus] = useState("");
 
   const reload = useCallback(async () => {
-    const response = await fetch("/api/overview");
+    const response = await fetch("/api/overview", { cache: "no-store" });
     const json = (await response.json()) as Overview;
     setOverview(json);
     const data = json.agents.find((agent) => agent.id === "agent_data");

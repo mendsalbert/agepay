@@ -3,7 +3,7 @@ import { getOverview } from "@/lib/agepay-server";
 
 export async function GET(req: Request) {
   const paymentId = new URL(req.url).searchParams.get("paymentId");
-  const overview = getOverview();
+  const overview = await getOverview();
   const payment = overview.payments.find((item) => item.id === paymentId);
   const payee = overview.agents.find((agent) => agent.id === "agent_data");
   const released =

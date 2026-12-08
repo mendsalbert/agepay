@@ -12,7 +12,7 @@ export async function POST(req: Request, context: { params: Promise<{ id: string
   if (!body.txHash || !/^[0-9a-fA-F]{64}$/.test(body.txHash)) {
     return NextResponse.json({ ok: false, error: "A 64-character transaction hash is required" }, { status: 400 });
   }
-  const session = sessionFrom(req);
+  const session = await sessionFrom(req);
   if (!session) {
     return NextResponse.json({ ok: false, error: "Sign in with the Concordium wallet before confirming a transfer." }, { status: 401 });
   }

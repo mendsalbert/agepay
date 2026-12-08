@@ -23,7 +23,7 @@ export async function POST(req: Request) {
   if (!body?.name || !body.description || !body.category) {
     return NextResponse.json({ ok: false, error: "Name, description, and category are required." }, { status: 400 });
   }
-  const result = createAgent({
+  const result = await createAgent({
     name: body.name,
     description: body.description,
     category: body.category,

@@ -50,7 +50,8 @@ let sqliteUnavailable = false;
 
 function dataDir() {
   if (process.env.AGEPAY_DATA_DIR) return process.env.AGEPAY_DATA_DIR;
-  // Vercel serves the app from a read-only /var/task tree. /tmp is the writable disk.
+  // Local file fallback only. Vercel /tmp is wiped between requests, so hosted
+  // workspaces use the private blob store when BLOB_READ_WRITE_TOKEN is set.
   if (process.env.VERCEL) return `${tmpdir()}/agepay`;
   return `${process.cwd()}/.data`;
 }

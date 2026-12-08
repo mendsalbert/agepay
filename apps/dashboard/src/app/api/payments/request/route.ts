@@ -23,7 +23,7 @@ export async function POST(req: Request) {
       { status: 400 },
     );
   }
-  const result = requestPayment({
+  const result = await requestPayment({
     agentId: body.agentId,
     recipient: body.recipient,
     amount,
