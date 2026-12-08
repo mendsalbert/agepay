@@ -1,6 +1,6 @@
 "use client";
 
-import { rewriteWalletError, withWalletPrompt } from "@/lib/wallet/concordium";
+import { retryWhilePromptCloses, rewriteWalletError, withWalletPrompt } from "@/lib/wallet/concordium";
 
 export async function signInWithConcordium(onStatus: (message: string) => void) {
   return withWalletPrompt("sign-in", async () => {
@@ -35,9 +35,12 @@ export async function signInWithConcordium(onStatus: (message: string) => void) 
     const challenge = await readJson(challengeResponse);
     if (!challengeResponse.ok) throw new Error(challenge.error ?? "Could not start sign-in.");
     if (!challenge.challengeId || !challenge.message) throw new Error("Sign-in challenge was incomplete.");
+    const challengeMessage = challenge.message;
     let signature: unknown;
     try {
-      signature = await provider.signMessage(AccountAddress.fromBase58(connected), challenge.message);
+      signature = await retryWhilePromptCloses(() =>
+        provider.signMessage(AccountAddress.fromBase58(connected), challengeMessage),
+      );
     } catch (cause) {
       throw rewriteWalletError(cause, "sign-in");
     }

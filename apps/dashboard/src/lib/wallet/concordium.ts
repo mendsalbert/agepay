@@ -73,6 +73,19 @@ export function rewriteWalletError(cause: unknown, label = "wallet request"): Er
   return cause instanceof Error ? cause : new Error(raw);
 }
 
+/** The extension rejects a new prompt while the previous popup is still closing, even after it was approved. */
+export async function retryWhilePromptCloses<T>(run: () => Promise<T>, attempts = 8, delayMs = 400): Promise<T> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await run();
+    } catch (cause) {
+      const raw = cause instanceof Error ? cause.message : String(cause ?? "");
+      if (attempt >= attempts || !raw.toLowerCase().includes("prompt is already open")) throw cause;
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+  }
+}
+
 function busyPromptMessage(label: string) {
   return `The Concordium wallet already has a prompt open, so AgePay cannot start “${label}”. Open the wallet extension, approve or reject that request, then click the button again.`;
 }
