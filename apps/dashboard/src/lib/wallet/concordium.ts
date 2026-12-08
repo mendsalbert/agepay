@@ -11,10 +11,15 @@ type ContractPayload = {
 
 let walletQueue: Promise<unknown> = Promise.resolve();
 let promptOpen = false;
+let promptGeneration = 0;
 
 /** Concordium only allows one extension popup at a time. Queue our calls and explain collisions. */
 export function withWalletPrompt<T>(label: string, run: () => Promise<T>): Promise<T> {
+  const generation = promptGeneration;
   const next = walletQueue.then(async () => {
+    if (generation !== promptGeneration) {
+      throw new Error("The previous wallet request was cleared. Try again.");
+    }
     if (promptOpen) {
       throw new Error(busyPromptMessage(label));
     }
@@ -24,7 +29,7 @@ export function withWalletPrompt<T>(label: string, run: () => Promise<T>): Promi
     } catch (cause) {
       throw rewriteWalletError(cause, label);
     } finally {
-      promptOpen = false;
+      if (generation === promptGeneration) promptOpen = false;
     }
   });
   walletQueue = next.then(
@@ -32,6 +37,28 @@ export function withWalletPrompt<T>(label: string, run: () => Promise<T>): Promi
     () => undefined,
   );
   return next;
+}
+
+/** Drop AgePay's waiting wallet state. The extension popup itself still has to be rejected in Concordium. */
+export function resetWalletPrompts() {
+  promptGeneration += 1;
+  promptOpen = false;
+  walletQueue = Promise.resolve();
+  return {
+    cleared: true as const,
+    note: "AgePay cleared its waiting wallet state. If Concordium still shows a popup, open the extension and reject it, then try again.",
+  };
+}
+
+export function walletPromptPending() {
+  return promptOpen;
+}
+
+/** Clear stuck AgePay wallet state and end the signed session. */
+export async function disconnectWallet() {
+  const cleared = resetWalletPrompts();
+  await fetch("/api/auth/logout", { method: "POST" }).catch(() => undefined);
+  return cleared;
 }
 
 export function rewriteWalletError(cause: unknown, label = "wallet request"): Error {

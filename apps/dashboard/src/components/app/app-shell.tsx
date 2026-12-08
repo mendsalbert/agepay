@@ -19,9 +19,11 @@ import {
   Wallet,
   X,
 } from "lucide-react";
+import { toast } from "sonner";
 import { BrandLockup } from "@/components/brand-mark";
 import { PageSkeleton } from "@/components/console/ui";
 import { useLiveWorkspace } from "@/lib/live/use-workspace";
+import { disconnectWallet } from "@/lib/wallet/concordium";
 import { cn, shortAddress } from "@/lib/utils";
 
 type NavItem = { href: string; label: string; icon: LucideIcon };
@@ -81,8 +83,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const pending = data?.payments.filter((item) => item.status === "awaiting_approval").length ?? 0;
   const events = data?.events.slice(0, 6) ?? [];
+  const [disconnecting, setDisconnecting] = useState(false);
 
   const title = pageTitle(pathname);
+
+  async function disconnect() {
+    if (disconnecting) return;
+    setDisconnecting(true);
+    setProfileOpen(false);
+    try {
+      const result = await disconnectWallet();
+      toast.success(result.note);
+      window.location.assign("/");
+    } catch (cause) {
+      setDisconnecting(false);
+      toast.error(cause instanceof Error ? cause.message : "Could not disconnect.");
+    }
+  }
 
   return (
     <div className="min-h-screen bg-background text-white">
@@ -196,6 +213,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <Link href="/demo" className="block rounded-lg px-3 py-2.5 hover:bg-white/5">
                     Hackathon demo
                   </Link>
+                  <button
+                    type="button"
+                    disabled={disconnecting}
+                    onClick={() => void disconnect()}
+                    className="block w-full rounded-lg px-3 py-2.5 text-left text-danger hover:bg-white/5 disabled:opacity-60"
+                  >
+                    {disconnecting ? "Disconnecting…" : "Disconnect wallet"}
+                  </button>
                 </div>
               ) : null}
             </div>

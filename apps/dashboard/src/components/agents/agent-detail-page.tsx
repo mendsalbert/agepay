@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ConsolePage, PageHeader, Panel, StatusBadge } from "@/components/console/ui";
 import { useLiveWorkspace, type LiveAgent } from "@/lib/live/use-workspace";
-import { rewriteWalletError, signContractUpdate } from "@/lib/wallet/concordium";
+import { rewriteWalletError, resetWalletPrompts, signContractUpdate } from "@/lib/wallet/concordium";
 import { concordiumTxUrl, shortAddress } from "@/lib/utils";
 
 export function AgentDetailPage({ id }: { id: string }) {
@@ -213,6 +213,20 @@ export function AgentDetailPage({ id }: { id: string }) {
             <Button type="button" disabled={busy} onClick={() => void register()}>{busy ? "Waiting…" : "Sign registration"}</Button>
           )}
           <Button type="button" variant="secondary" disabled={busy} onClick={() => void checkBadge()}>Check badge</Button>
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={busy}
+            onClick={() => {
+              const result = resetWalletPrompts();
+              signing.current = false;
+              setBusy(false);
+              setNote(result.note);
+              toast.success(result.note);
+            }}
+          >
+            Clear stuck prompt
+          </Button>
           {agent.cardUri ? <a className="self-center text-[14px] text-muted underline" href={agent.cardUri} target="_blank" rel="noreferrer">Agent Card</a> : null}
           {agent.registrationTxHash ? (
             <a className="self-center text-[14px] text-muted underline" href={concordiumTxUrl(agent.registrationTxHash)} target="_blank" rel="noreferrer">Explorer</a>
