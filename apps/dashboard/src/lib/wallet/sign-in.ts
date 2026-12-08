@@ -15,14 +15,26 @@ export async function signInWithConcordium(onStatus: (message: string) => void) 
       );
     }
 
-    onStatus("Approve the connection in the Concordium wallet. If no window appears, open the extension from the browser toolbar.");
-    let accounts: string[];
+    onStatus("Checking for an existing Concordium connection…");
+    let connected: string | undefined;
     try {
-      accounts = await provider.requestAccounts();
-    } catch (cause) {
-      throw rewriteWalletError(cause, "wallet connection");
+      connected = await provider.getMostRecentlySelectedAccount();
+    } catch {
+      connected = undefined;
     }
-    const connected = accounts[0];
+
+    if (!connected) {
+      onStatus(
+        "Approve the connection in the Concordium wallet window that opens. Keep the toolbar popup closed while you wait.",
+      );
+      let accounts: string[];
+      try {
+        accounts = await retryWhilePromptCloses(() => provider.requestAccounts());
+      } catch (cause) {
+        throw rewriteWalletError(cause, "wallet connection");
+      }
+      connected = accounts[0];
+    }
     if (!connected) throw new Error("No Concordium account was selected.");
 
     onStatus("Sign the AgePay challenge in your wallet. This proves you control the account.");

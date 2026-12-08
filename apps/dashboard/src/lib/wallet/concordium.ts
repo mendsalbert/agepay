@@ -64,7 +64,7 @@ export async function disconnectWallet() {
 export function rewriteWalletError(cause: unknown, label = "wallet request"): Error {
   const raw = cause instanceof Error ? cause.message : String(cause ?? "Wallet request failed");
   const lower = raw.toLowerCase();
-  if (lower.includes("another prompt is already open") || lower.includes("prompt is already open")) {
+  if (isPromptBusyError(raw)) {
     return new Error(busyPromptMessage(label));
   }
   if (lower.includes("user rejected") || lower.includes("rejected by user") || lower.includes("cancelled")) {
@@ -74,20 +74,30 @@ export function rewriteWalletError(cause: unknown, label = "wallet request"): Er
 }
 
 /** The extension rejects a new prompt while the previous popup is still closing, even after it was approved. */
-export async function retryWhilePromptCloses<T>(run: () => Promise<T>, attempts = 8, delayMs = 400): Promise<T> {
+export async function retryWhilePromptCloses<T>(run: () => Promise<T>, attempts = 12, delayMs = 500): Promise<T> {
   for (let attempt = 1; ; attempt += 1) {
     try {
       return await run();
     } catch (cause) {
       const raw = cause instanceof Error ? cause.message : String(cause ?? "");
-      if (attempt >= attempts || !raw.toLowerCase().includes("prompt is already open")) throw cause;
+      if (attempt >= attempts || !isPromptBusyError(raw)) throw cause;
       await new Promise((resolve) => setTimeout(resolve, delayMs));
     }
   }
 }
 
+export function isPromptBusyError(message: string) {
+  const lower = message.toLowerCase();
+  return (
+    lower.includes("another prompt is already open") ||
+    lower.includes("prompt is already open") ||
+    lower.includes("already has a prompt open") ||
+    lower.includes("one of its windows is still open")
+  );
+}
+
 function busyPromptMessage(label: string) {
-  return `The Concordium wallet already has a prompt open, so AgePay cannot start “${label}”. Open the wallet extension, approve or reject that request, then click the button again.`;
+  return `The Concordium wallet refused “${label}” because one of its windows is still open. Close every Concordium wallet window and tab (the toolbar popup, the fullscreen wallet tab, and any separate prompt window), then click the button again without reopening the wallet. It will open its own prompt.`;
 }
 
 export function walletHash(value: unknown): string {
