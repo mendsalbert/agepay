@@ -185,20 +185,8 @@ export function LandingPage() {
       </section>
 
       <footer className="border-t border-border px-5 py-8 sm:px-6">
-        <div className="mx-auto flex max-w-6xl flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mx-auto flex max-w-6xl">
           <BrandLockup markSize={22} />
-          <p className="text-[13px] text-faint">
-            AgePay demo · Motion components from{" "}
-            <a
-              href="https://www.rareui.com/"
-              className="text-muted underline decoration-white/20 underline-offset-4 hover:text-white"
-              target="_blank"
-              rel="noreferrer"
-            >
-              Rare UI
-            </a>
-            .
-          </p>
         </div>
       </footer>
     </div>
